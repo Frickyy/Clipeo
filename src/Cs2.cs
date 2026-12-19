@@ -393,7 +393,6 @@ namespace Clipeo
             var r = new List<string>();
             if (k.Knife && wanted.Contains("cuchillo")) r.Add("Cuchillo");
             if (k.Zeus && wanted.Contains("zeus")) r.Add("Zeus");
-            if (wanted.Contains("onetap") && IsOneTap(k)) r.Add("One tap");
             return r;
         }
 
@@ -410,6 +409,7 @@ namespace Clipeo
         /// <summary>
         /// Un solo clip por ronda, con todas las jugadas en el nombre: de la primera kill a la ultima o, si hubo clutch,
         /// hasta el final de la ronda. En un clutch se indica siempre el 3K, 4K o ace, que decide la carpeta.
+        /// Con one taps se dice cuantos fueron y, si el nombre no lo indica ya, cuantas kills hay: "One Tap x2 3K".
         /// </summary>
         bool Emit(List<Kill> list, int count, Clutch cl)
         {
@@ -417,9 +417,12 @@ namespace Clipeo
             bool isClutch = cl != null && cl.Rivals > 0;
             if (isClutch) labels.Add("Clutch 1v" + cl.Rivals);
             string tier = list.Count > 0 ? Tier(count) : null;
-            if (tier != null && (isClutch || wanted.Contains(tier.ToLowerInvariant()))) labels.Add(tier);
+            bool tiered = tier != null && (isClutch || wanted.Contains(tier.ToLowerInvariant()));
+            if (tiered) labels.Add(tier);
             foreach (var k in list)
                 foreach (string s in Specials(k)) if (!labels.Contains(s)) labels.Add(s);
+            int taps = wanted.Contains("onetap") ? list.FindAll(IsOneTap).Count : 0;
+            if (taps > 0) labels.Add("One Tap" + (taps > 1 ? " x" + taps : "") + (tiered ? "" : " " + list.Count + "K"));
             if (labels.Count == 0) return false;
 
             long from = long.MaxValue, to = 0;

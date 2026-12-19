@@ -33,6 +33,7 @@ Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, ca
 
 - Cada clip muestra todas tus kills de la ronda, de la primera a la última. Los de clutch siguen hasta el final de la ronda. Se guarda un solo clip por ronda.
 - Un clutch con 3 o más kills en la ronda va a `Clutch 3K`, `Clutch 4K` o `Clutch Ace`; los demás, a `Clutch`.
+- El nombre del clip cuenta los one taps y las kills: `One Tap x2 3K` son 3 kills, 2 de ellas one taps. Si hay ace, 4K o 3K queda así: `Ace + One Tap x2`.
 - Si CS2 estaba abierto la primera vez que usás Clipeo, reinicialo una vez.
 - Las kills llegan por Game State Integration, el sistema oficial de Valve. Clipeo no lee la memoria del juego ni lo modifica; solo agrega un archivo de configuración en su carpeta `cfg`.
 - Los clutches se detectan leyendo en la imagen cuántos jugadores quedan vivos. Está probado en 1920×1080 con el marcador en su lugar normal, y no funciona en modo casual.

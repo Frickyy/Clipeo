@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clipeo")]
 [assembly: System.Reflection.AssemblyProduct("Clipeo")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 
 namespace Clipeo
 {
@@ -267,7 +267,8 @@ namespace Clipeo
             string[] parts = label.Split(new[] { " + " }, StringSplitOptions.None);
             bool clutch = parts[0].StartsWith("Clutch"); // con 3K, 4K o ace tiene carpeta propia: "Clutch 4K"
             foreach (string f in new[] { "Ace", "4K", "3K", "Cuchillo", "Zeus", "One tap" })
-                if (Array.IndexOf(parts, f) >= 0)
+                // El one tap lleva detras cuantos fueron y las kills: "One Tap x2 3K".
+                if (Array.Exists(parts, p => p == f || f == "One tap" && p.StartsWith("One Tap")))
                     return !clutch ? f : f == "Ace" || f == "4K" || f == "3K" ? "Clutch " + f : "Clutch";
             return clutch ? "Clutch" : "";
         }
