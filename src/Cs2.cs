@@ -171,8 +171,8 @@ namespace Clipeo
         /// <summary>Nombre de la jugada, hora de inicio y hora de fin.</summary>
         public Action<string, long, long> Found;
 
-        /// <summary>Ronda ganada en la que se jugo: inicio, ultimo momento vivo, final y si se iba de CT.</summary>
-        public Action<long, long, long, bool> RoundWon;
+        /// <summary>Ronda ganada en la que se jugo: inicio, primera kill (0 si no hubo), ultimo momento vivo, final y si se iba de CT.</summary>
+        public Action<long, long, long, long, bool> RoundWon;
 
         public string MapsDir;
         public volatile bool InWorkshop;
@@ -192,7 +192,7 @@ namespace Clipeo
         bool closing;
 
         string team;
-        long roundStart, diedAt;
+        long roundStart, diedAt, firstKill, overSince;
         bool playing, roundDone;
 
         public void Configure(Config c, int keepSeconds)
@@ -237,9 +237,13 @@ namespace Clipeo
                     int heads = Math.Max(0, hs - lastHeadshots);
                     for (int i = lastKills; i < k; i++) kills.Add(MakeKill(now, heads-- > 0));
                     total = k;
+                    if (firstKill == 0) firstKill = now;
                 }
                 lastKills = k; lastHeadshots = hs;
-                closing = phase == "over" || phase == "freezetime" || Json.Int(j, "player", "state", "health") == 0 || total >= aceSize;
+                // Tras ganar o perder la ronda aun se puede matar a alguien: se espera a que empiece la siguiente.
+                if (phase != "over") overSince = 0; else if (overSince == 0) overSince = now;
+                closing = phase == "freezetime" || Json.Str(j, "map", "phase") == "gameover"
+                    || overSince != 0 && now - overSince > 10 * Clock.Second || Json.Int(j, "player", "state", "health") == 0 || total >= aceSize;
                 Flush(now);
             }
         }
@@ -248,7 +252,7 @@ namespace Clipeo
         {
             if (phase == "freezetime" || phase == "live" && roundDone)
             {
-                roundStart = now; diedAt = 0; playing = false; roundDone = false;
+                roundStart = now; firstKill = 0; diedAt = 0; playing = false; roundDone = false;
             }
             if (phase == "live")
             {
@@ -263,7 +267,7 @@ namespace Clipeo
             if (phase != "over" || roundDone || winner == null) return;
             roundDone = true;
             if (playing && winner == team && wanted.Contains("clutch") && RoundWon != null)
-                RoundWon(Math.Max(roundStart, now - keep), diedAt != 0 ? diedAt : now, now, team == "CT");
+                RoundWon(Math.Max(roundStart, now - keep), firstKill, diedAt != 0 ? diedAt : now, now, team == "CT");
         }
 
         /// <summary>
@@ -340,8 +344,7 @@ namespace Clipeo
             // Rondas largas: pedir el clip antes de que el principio de la jugada salga del bufer.
             while (settled && kills.Count > 0 && kills[0].Time - before < now - keep + 6 * Clock.Second)
             {
-                if (Tier(total) != null) { Emit(kills, total); kills.Clear(); return; }
-                Emit(kills.GetRange(0, 1), 1);
+                if (Emit(kills, total)) { kills.Clear(); return; }
                 kills.RemoveAt(0);
             }
         }
@@ -363,26 +366,17 @@ namespace Clipeo
             return r;
         }
 
-        void Emit(List<Kill> list, int count)
+        /// <summary>Un solo clip por ronda: de la primera kill a la ultima, con todas las jugadas en el nombre.</summary>
+        bool Emit(List<Kill> list, int count)
         {
-            string tier = Tier(count);
             var labels = new List<string>();
-            long from = 0, to = 0;
-            if (tier != null) { labels.Add(tier); from = list[0].Time; to = list[list.Count - 1].Time; }
+            string tier = Tier(count);
+            if (tier != null) labels.Add(tier);
             foreach (var k in list)
-            {
-                var sp = Specials(k);
-                if (sp.Count == 0) continue;
-                // Jugadas sueltas cuyos margenes se pisan van en el mismo clip.
-                if (tier == null && labels.Count > 0 && k.Time - before > to + after)
-                {
-                    Found(string.Join(" + ", labels.ToArray()), from - before, to + after);
-                    labels.Clear();
-                }
-                if (tier == null) { if (labels.Count == 0) from = k.Time; to = k.Time; }
-                foreach (string s in sp) if (!labels.Contains(s)) labels.Add(s);
-            }
-            if (labels.Count > 0) Found(string.Join(" + ", labels.ToArray()), from - before, to + after);
+                foreach (string s in Specials(k)) if (!labels.Contains(s)) labels.Add(s);
+            if (labels.Count == 0) return false;
+            Found(string.Join(" + ", labels.ToArray()), list[0].Time - before, list[list.Count - 1].Time + after);
+            return true;
         }
     }
 

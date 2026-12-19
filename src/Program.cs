@@ -107,7 +107,7 @@ namespace Clipeo
             if (!hotkeyOk)
                 Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
-            plays.RoundWon = (from, alive, end, ct) => Post(delegate { CheckClutch(from, alive, end, ct); });
+            plays.RoundWon = (from, kill, alive, end, ct) => Post(delegate { CheckClutch(from, kill, alive, end, ct); });
             StartCs2();
             gameTimer.Start();
             Update();
@@ -159,15 +159,15 @@ namespace Clipeo
         }
 
         /// <summary>Con CS2 abierto hace falta bufer para una ronda larga, aunque los clips manuales sean cortos.</summary>
-        /// <summary>Ronda competitiva entera (1:55 + 40 s de bomba = 155 s) mas los margenes.</summary>
-        const int RoundSeconds = 180;
+        /// <summary>Ronda competitiva entera (1:55 + 40 s de bomba = 155 s), los margenes elegidos y algo de holgura.</summary>
+        static int RoundSeconds(Config c) { return Math.Max(c.Seconds, 166 + c.Before + c.After); }
 
-        int KeepSeconds { get { return cs2 != null && cs2.Connected ? Math.Max(Config.Seconds, RoundSeconds) : Config.Seconds; } }
+        int KeepSeconds { get { return cs2 != null && cs2.Connected ? RoundSeconds(Config) : Config.Seconds; } }
 
         void StartCs2()
         {
             if (cs2 != null) { cs2.Dispose(); cs2 = null; }
-            plays.Configure(Config, Math.Max(Config.Seconds, RoundSeconds));
+            plays.Configure(Config, RoundSeconds(Config));
             if (!Config.AutoClip) { Cs2Listener.RemoveCfg(); return; }
             cs2 = new Cs2Listener(Config.Token, plays);
             cfgWritten |= cs2.CfgChanged;
@@ -225,7 +225,7 @@ namespace Clipeo
             bool restart = Config.NeedsRestart(c), autoChanged = Config.AutoClip != c.AutoClip;
             Config = c;
             if (restart) StopRecorder(); else if (rec != null) rec.SetSeconds(KeepSeconds);
-            if (autoChanged) StartCs2(); else plays.Configure(c, Math.Max(c.Seconds, RoundSeconds));
+            if (autoChanged) StartCs2(); else plays.Configure(c, RoundSeconds(c));
             Update();
 
             try { c.Save(); if (Config.AutoStart != autoStart) Config.AutoStart = autoStart; }
@@ -265,7 +265,7 @@ namespace Clipeo
             return "";
         }
 
-        void CheckClutch(long from, long alive, long end, bool ct)
+        void CheckClutch(long from, long kill, long alive, long end, bool ct)
         {
             Recorder r = rec;
             Config c = Config;
@@ -276,8 +276,9 @@ namespace Clipeo
                 int rivals;
                 try { rivals = r.FindClutch(from, alive, ct, out start); }
                 catch (Exception) { return; }
-                if (rivals > 0)
-                    Post(delegate { SavePlay("Clutch 1v" + rivals, start - c.Before * Clock.Second, end + c.After * Clock.Second); });
+                if (rivals == 0) return;
+                if (kill != 0) start = Math.Min(start, kill); // la ronda se muestra desde la primera kill
+                Post(delegate { SavePlay("Clutch 1v" + rivals, start - c.Before * Clock.Second, end + c.After * Clock.Second); });
             });
         }
 
