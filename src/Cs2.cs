@@ -166,13 +166,18 @@ namespace Clipeo
     class Cs2Plays
     {
         class Kill { public long Time; public bool Headshot, Knife, Zeus; public string Weapon, Type; }
+        /// <summary>Posible clutch de la ronda que acaba de ganarse, a la espera de leer la imagen.</summary>
+        class Clutch { public int Rivals = -1; public long Start, FirstKill, Over; public List<Kill> Kills; public int Total; }
         class Shot { public long Time; public int Count; public string Weapon, Type; }
 
         /// <summary>Nombre de la jugada, hora de inicio y hora de fin.</summary>
         public Action<string, long, long> Found;
 
-        /// <summary>Ronda ganada en la que se jugo: inicio, primera kill (0 si no hubo), ultimo momento vivo, final y si se iba de CT.</summary>
-        public Action<long, long, long, long, bool> RoundWon;
+        /// <summary>
+        /// Ronda ganada en la que se jugo: inicio, ultimo momento vivo, si se iba de CT y a quien avisar
+        /// de cuantos rivales quedaban al quedarse solo (0 si no hubo clutch) y cuando fue. Hay que avisar siempre.
+        /// </summary>
+        public Action<long, long, bool, Action<int, long>> RoundWon;
 
         public string MapsDir;
         public volatile bool InWorkshop;
@@ -193,7 +198,8 @@ namespace Clipeo
 
         string team;
         long roundStart, diedAt, firstKill, overSince;
-        bool playing, roundDone;
+        bool playing, roundDone, waitBomb;
+        Clutch clutch;
 
         public void Configure(Config c, int keepSeconds)
         {
@@ -214,7 +220,7 @@ namespace Clipeo
                 // En calentamiento, deathmatch o carrera de armas saldria un clip cada pocos segundos.
                 bool ignore = InWorkshop || mode == "deathmatch" || mode == "gungameprogressive" || mode == "training"
                     || Json.Str(j, "map", "phase") == "warmup";
-                if (mode == null || ignore) { closing = true; lastKills = -1; playing = false; Flush(now); return; }
+                if (mode == null || ignore) { closing = true; lastKills = -1; playing = waitBomb = false; Flush(now); return; }
                 aceSize = mode == "scrimcomp2v2" ? 2 : 5;
 
                 // Al morir, el juego pasa a informar del jugador al que se esta mirando: esas kills no son tuyas.
@@ -223,7 +229,7 @@ namespace Clipeo
                 TrackRound(j, phase, isMe, now);
                 if (!isMe)
                 {
-                    closing = true; lastKills = -1;
+                    closing = !waitBomb; lastKills = -1;
                     Flush(now);
                     return;
                 }
@@ -243,7 +249,7 @@ namespace Clipeo
                 // Tras ganar o perder la ronda aun se puede matar a alguien: se espera a que empiece la siguiente.
                 if (phase != "over") overSince = 0; else if (overSince == 0) overSince = now;
                 closing = phase == "freezetime" || Json.Str(j, "map", "phase") == "gameover"
-                    || overSince != 0 && now - overSince > 10 * Clock.Second || Json.Int(j, "player", "state", "health") == 0 || total >= aceSize;
+                    || overSince != 0 && now - overSince > 10 * Clock.Second || Json.Int(j, "player", "state", "health") == 0 && !waitBomb || total >= aceSize;
                 Flush(now);
             }
         }
@@ -263,11 +269,22 @@ namespace Clipeo
                 }
                 else if (playing && diedAt == 0) diedAt = now;
             }
+            // Muerto con la bomba puesta aun se puede ganar un clutch: las jugadas esperan al final de la ronda.
+            waitBomb = phase == "live" && playing && diedAt != 0 && team == "T" && wanted.Contains("clutch")
+                && Json.Str(j, "round", "bomb") == "planted";
             string winner = Json.Str(j, "round", "win_team");
             if (phase != "over" || roundDone || winner == null) return;
             roundDone = true;
-            if (playing && winner == team && wanted.Contains("clutch") && RoundWon != null)
-                RoundWon(Math.Max(roundStart, now - keep), firstKill, diedAt != 0 ? diedAt : now, now, team == "CT");
+            if (!playing || winner != team || !wanted.Contains("clutch") || RoundWon == null) return;
+            var cl = clutch = new Clutch { FirstKill = firstKill, Over = now };
+            RoundWon(Math.Max(roundStart, now - keep), diedAt != 0 ? diedAt : now, team == "CT", (rivals, start) =>
+            {
+                lock (sync)
+                {
+                    cl.Rivals = rivals; cl.Start = start;
+                    if (cl.Kills != null) Emit(cl.Kills, cl.Total, cl); // la ronda ya se habia cerrado
+                }
+            });
         }
 
         /// <summary>
@@ -337,14 +354,14 @@ namespace Clipeo
 
         void Flush(long now, bool force = false)
         {
-            if (kills.Count == 0) { if (closing) total = 0; return; }
+            if (kills.Count == 0) { if (closing) { total = 0; if (clutch != null) Close(); } return; }
             bool settled = now >= kills[kills.Count - 1].Time + after;
-            if (closing && settled || force) { Emit(kills, total); kills.Clear(); total = 0; return; }
+            if (closing && settled || force) { Close(); total = 0; return; }
 
             // Rondas largas: pedir el clip antes de que el principio de la jugada salga del bufer.
             while (settled && kills.Count > 0 && kills[0].Time - before < now - keep + 6 * Clock.Second)
             {
-                if (Emit(kills, total)) { kills.Clear(); return; }
+                if (Emit(kills, total, null)) { kills.Clear(); return; }
                 kills.RemoveAt(0);
             }
         }
@@ -366,16 +383,37 @@ namespace Clipeo
             return r;
         }
 
-        /// <summary>Un solo clip por ronda: de la primera kill a la ultima, con todas las jugadas en el nombre.</summary>
-        bool Emit(List<Kill> list, int count)
+        /// <summary>Ronda terminada: pide sus clips, o los deja para cuando se sepa si hubo clutch.</summary>
+        void Close()
+        {
+            var cl = clutch;
+            clutch = null;
+            if (cl != null && cl.Rivals < 0) { cl.Kills = new List<Kill>(kills); cl.Total = total; }
+            else Emit(kills, total, cl);
+            kills.Clear();
+        }
+
+        /// <summary>
+        /// Un clip por ronda, de la primera kill a la ultima, con todas las jugadas en el nombre. Si hubo clutch, los taps
+        /// y demas kills sueltas van en el suyo; un ace, 4K o 3K conserva ademas su propio clip.
+        /// </summary>
+        bool Emit(List<Kill> list, int count, Clutch cl)
         {
             var labels = new List<string>();
             string tier = Tier(count);
-            if (tier != null) labels.Add(tier);
+            if (tier != null && list.Count > 0) labels.Add(tier);
             foreach (var k in list)
                 foreach (string s in Specials(k)) if (!labels.Contains(s)) labels.Add(s);
-            if (labels.Count == 0) return false;
-            Found(string.Join(" + ", labels.ToArray()), list[0].Time - before, list[list.Count - 1].Time + after);
+            bool isClutch = cl != null && cl.Rivals > 0;
+            if (labels.Count > 0 && (!isClutch || tier != null))
+                Found(string.Join(" + ", labels.ToArray()), list[0].Time - before, list[list.Count - 1].Time + after);
+            if (!isClutch) return labels.Count > 0;
+
+            if (tier != null) labels.Clear();
+            labels.Insert(0, "Clutch 1v" + cl.Rivals);
+            long from = cl.FirstKill != 0 ? Math.Min(cl.Start, cl.FirstKill) : cl.Start;
+            long to = list.Count > 0 ? Math.Max(cl.Over, list[list.Count - 1].Time) : cl.Over;
+            Found(string.Join(" + ", labels.ToArray()), from - before, to + after);
             return true;
         }
     }

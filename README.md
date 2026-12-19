@@ -31,7 +31,7 @@ Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá e
 
 Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, cada jugada en su carpeta. Elegís cuáles, y cuántos segundos agregar antes y después.
 
-- Cada clip muestra todas tus kills de la ronda, de la primera a la última. Los de clutch siguen hasta el final de la ronda.
+- Cada clip muestra todas tus kills de la ronda, de la primera a la última. Los de clutch siguen hasta el final de la ronda. Si en un clutch hay un one tap, se guarda un solo clip, en `Clutch`.
 - Si CS2 estaba abierto la primera vez que usás Clipeo, reinicialo una vez.
 - Las kills llegan por Game State Integration, el sistema oficial de Valve. Clipeo no lee la memoria del juego ni lo modifica; solo agrega un archivo de configuración en su carpeta `cfg`.
 - Los clutches se detectan leyendo en la imagen cuántos jugadores quedan vivos. Está probado en 1920×1080 con el marcador en su lugar normal.

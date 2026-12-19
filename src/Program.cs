@@ -107,7 +107,7 @@ namespace Clipeo
             if (!hotkeyOk)
                 Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
-            plays.RoundWon = (from, kill, alive, end, ct) => Post(delegate { CheckClutch(from, kill, alive, end, ct); });
+            plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
             StartCs2();
             gameTimer.Start();
             Update();
@@ -265,20 +265,16 @@ namespace Clipeo
             return "";
         }
 
-        void CheckClutch(long from, long kill, long alive, long end, bool ct)
+        void CheckClutch(long from, long alive, bool ct, Action<int, long> done)
         {
             Recorder r = rec;
-            Config c = Config;
-            if (r == null || !r.Running) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                long start;
-                int rivals;
-                try { rivals = r.FindClutch(from, alive, ct, out start); }
-                catch (Exception) { return; }
-                if (rivals == 0) return;
-                if (kill != 0) start = Math.Min(start, kill); // la ronda se muestra desde la primera kill
-                Post(delegate { SavePlay("Clutch 1v" + rivals, start - c.Before * Clock.Second, end + c.After * Clock.Second); });
+                long start = 0;
+                int rivals = 0;
+                try { if (r != null && r.Running) rivals = r.FindClutch(from, alive, ct, out start); }
+                catch (Exception) { rivals = 0; }
+                done(rivals, start);
             });
         }
 
