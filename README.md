@@ -1,0 +1,48 @@
+# Clipeo
+
+Guarda los últimos segundos de tu partida en un `.mp4` con una tecla, como Medal, pero gastando menos en segundo plano. Para Windows 10 y 11 de 64 bits.
+
+## Instalación
+
+1. Abrí PowerShell e instalá ffmpeg, que es lo que graba y codifica el video:
+
+   ```powershell
+   winget install Gyan.FFmpeg
+   ```
+
+2. Bajá `Clipeo.zip` de la [última versión](https://github.com/Frickyy/Clipeo/releases/latest) y descomprimilo en una carpeta propia, por ejemplo `C:\Clipeo`.
+3. Abrí `Clipeo.exe`. Si Windows muestra un aviso azul, es porque el programa no está firmado: **Más información → Ejecutar de todas formas**.
+
+Si Clipeo dice que no encuentra ffmpeg, reiniciá la PC o copiá `ffmpeg.exe` en la misma carpeta que `Clipeo.exe`.
+
+## Uso
+
+Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si otro programa ya usa esa tecla, la primera vez elige otra y la ves en la ventana.
+
+Podés configurar:
+
+- los segundos hacia atrás, la resolución, los FPS, los Mbps y el códec;
+- la salida de audio y el micrófono;
+- el atajo, la carpeta de los clips y el inicio con Windows.
+
+Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264** si querés que se vean en cualquier PC: HEVC puede pedir una extensión paga.
+
+## Clips automáticos en Counter-Strike 2
+
+Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, cada jugada en su carpeta. Elegís cuáles, y cuántos segundos agregar antes y después.
+
+- Si CS2 estaba abierto la primera vez que usás Clipeo, reinicialo una vez.
+- Las kills llegan por Game State Integration, el sistema oficial de Valve. Clipeo no lee la memoria del juego ni lo modifica; solo agrega un archivo de configuración en su carpeta `cfg`.
+- Los clutches se detectan leyendo en la imagen cuántos jugadores quedan vivos. Está probado en 1920×1080 con el marcador en su lugar normal.
+- No hace clips automáticos en calentamiento, deathmatch, carrera de armas ni mapas del workshop.
+- Con CS2 abierto guarda 180 segundos en memoria para que entren rondas enteras. A 30 Mbps usa alrededor de 1,5 GB de RAM; con menos Mbps, menos.
+
+## Compilar
+
+No hace falta instalar nada, usa el compilador que trae Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\compilar.ps1
+```
+
+`comparar.ps1` mide el consumo de Clipeo y de Medal al mismo tiempo.

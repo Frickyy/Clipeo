@@ -1,0 +1,397 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: System.Reflection.AssemblyTitle("Clipeo")]
+[assembly: System.Reflection.AssemblyProduct("Clipeo")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+
+namespace Clipeo
+{
+    static class Program
+    {
+        [STAThread]
+        static void Main(string[] args)
+        {
+            string cmd = args.Length > 0 ? args[0] : "";
+            bool first;
+            using (var mutex = new Mutex(true, "Clipeo.Instancia", out first))
+            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Clipeo.Mostrar"))
+            using (var save = new EventWaitHandle(false, EventResetMode.AutoReset, "Clipeo.Guardar"))
+            using (var exit = new EventWaitHandle(false, EventResetMode.AutoReset, "Clipeo.Salir"))
+            {
+                // Si ya esta abierto, se le pasa la orden. "Clipeo.exe --save" sirve para Stream Deck y similares.
+                if (!first)
+                {
+                    (cmd == "--save" ? save : cmd == "--exit" ? exit : show).Set();
+                    return;
+                }
+                if (cmd == "--save" || cmd == "--exit") return;
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (var app = new App())
+                {
+                    app.Listen(show, app.ShowWindow);
+                    app.Listen(save, app.SaveClip);
+                    app.Listen(exit, app.Exit);
+                    if (cmd != "--tray") app.ShowWindow();
+                    Application.Run();
+                }
+                GC.KeepAlive(mutex);
+            }
+        }
+    }
+
+    /// <summary>Bandeja del sistema, atajo global y ciclo de vida de la grabacion.</summary>
+    class App : NativeWindow, IDisposable
+    {
+        public Config Config { get; private set; }
+        public readonly Icon AppIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        public bool HotkeyOk { get { return hotkeyOk; } }
+        public bool Paused { get; private set; }
+        public event Action StateChanged;
+
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem("Pausar"), saveItem = new ToolStripMenuItem("Guardar");
+        readonly Icon iconOn = DotIcon(Theme.Accent), iconOff = DotIcon(Color.Gray);
+        readonly System.Windows.Forms.Timer gameTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        readonly Queue<Action> queue = new Queue<Action>();
+        Recorder rec;
+        MainForm form;
+        bool locked, gameActive, hotkeyOk;
+        DateTime lastGame;
+        string gameName;
+        int saving;
+        readonly Cs2Plays plays = new Cs2Plays();
+        Cs2Listener cs2;
+        bool cfgWritten;
+
+        public App()
+        {
+            Config = Config.Load();
+            CreateHandle(new CreateParams());
+
+            var menu = new ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, Font = Theme.Normal };
+            saveItem.Click += delegate { SaveClip(); };
+            pauseItem.Click += delegate { TogglePause(); };
+            menu.Items.Add(saveItem);
+            menu.Items.Add("Ajustes", null, delegate { ShowWindow(); });
+            menu.Items.Add("Abrir carpeta de clips", null, delegate { OpenFolder(); });
+            menu.Items.Add(pauseItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Salir", null, delegate { Exit(); });
+            foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+            menu.Opening += delegate
+            {
+                saveItem.Text = "Guardar últimos " + Config.TimeText(Config.Seconds);
+                saveItem.Enabled = CanSave;
+                pauseItem.Text = Paused ? "Reanudar" : "Pausar";
+            };
+            tray.ContextMenuStrip = menu;
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
+
+            gameTimer.Tick += delegate { CheckGame(); };
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            hotkeyOk = RegisterKey(Config.Hotkey);
+            // La primera vez se busca un atajo libre; Medal, por ejemplo, ya usa F8.
+            if (!hotkeyOk && Config.FirstRun)
+                foreach (Keys k in new[] { Keys.Alt | Keys.F8, Keys.Control | Keys.F8, Keys.Alt | Keys.F7, Keys.Control | Keys.F7 })
+                    if (hotkeyOk = RegisterKey(k)) { Config.Hotkey = k; break; }
+            if (!hotkeyOk)
+                Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
+            plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
+            plays.RoundWon = (from, alive, end, ct) => Post(delegate { CheckClutch(from, alive, end, ct); });
+            StartCs2();
+            gameTimer.Start();
+            Update();
+            tray.Visible = true;
+        }
+
+        // ---- Estado ----
+        public bool CanSave { get { return rec != null && rec.Running; } }
+        public bool HasError { get { return rec != null && !rec.Running && (rec.Error != null || Ffmpeg.Path == null); } }
+        public string StatusText
+        {
+            get
+            {
+                if (Paused) return "En pausa";
+                if (rec == null) return Config.GameOnly ? "Esperando a un juego" : "Detenido";
+                if (rec.Running) return gameActive ? "Grabando: " + gameName : "Grabando en segundo plano";
+                if (Ffmpeg.Path == null) return "Falta ffmpeg.exe";
+                return rec.Error != null ? "Error al capturar" : "Iniciando…";
+            }
+        }
+        public string BufferText
+        {
+            get
+            {
+                if (rec == null) return "No se está capturando nada";
+                if (Ffmpeg.Path == null) return "Cópialo junto a Clipeo.exe";
+                if (HasError) return rec.Error;
+                int s = (int)Math.Min(Config.Seconds, rec.BufferedSeconds);
+                return "Búfer: " + s + " de " + Config.Seconds + " s  ·  " + rec.Bytes / 1000000 + " MB en RAM";
+            }
+        }
+
+        void Update()
+        {
+            bool want = !Paused && !locked && (!Config.GameOnly || gameActive);
+            if (want && rec == null) { rec = new Recorder(Config); rec.SetSeconds(KeepSeconds); rec.Start(); }
+            else if (!want) StopRecorder();
+            tray.Icon = rec != null ? iconOn : iconOff;
+            tray.Text = "Clipeo · " + (rec != null ? "grabando" : Paused ? "en pausa" : "en espera");
+            if (StateChanged != null) StateChanged();
+        }
+
+        void StopRecorder()
+        {
+            if (rec == null) return;
+            rec.Stop();
+            rec = null;
+            GC.Collect(); // devolver el bufer a Windows en el momento
+        }
+
+        /// <summary>Con CS2 abierto hace falta bufer para una ronda larga, aunque los clips manuales sean cortos.</summary>
+        /// <summary>Ronda competitiva entera (1:55 + 40 s de bomba = 155 s) mas los margenes.</summary>
+        const int RoundSeconds = 180;
+
+        int KeepSeconds { get { return cs2 != null && cs2.Connected ? Math.Max(Config.Seconds, RoundSeconds) : Config.Seconds; } }
+
+        void StartCs2()
+        {
+            if (cs2 != null) { cs2.Dispose(); cs2 = null; }
+            plays.Configure(Config, Math.Max(Config.Seconds, RoundSeconds));
+            if (!Config.AutoClip) { Cs2Listener.RemoveCfg(); return; }
+            cs2 = new Cs2Listener(Config.Token, plays);
+            cfgWritten |= cs2.CfgChanged;
+            if (cs2.CfgChanged) try { Config.Save(); } catch { } // la clave tiene que sobrevivir al reinicio
+        }
+
+        public string Cs2Status
+        {
+            get
+            {
+                if (!Config.AutoClip) return "Desactivado";
+                if (cs2 == null) return "";
+                if (cs2.Problem != null) return cs2.Problem;
+                if (cs2.Connected && plays.InWorkshop) return "Mapa del workshop: sin clips automáticos";
+                if (cs2.Connected) return "Conectado a Counter-Strike 2";
+                return cfgWritten ? "Listo. Si CS2 ya estaba abierto, reinícialo una vez." : "Esperando a Counter-Strike 2";
+            }
+        }
+
+        void CheckGame()
+        {
+            plays.Tick();
+            if (rec != null) rec.SetSeconds(KeepSeconds);
+            bool before = gameActive;
+            string g = Game.Current();
+            if (g != null) { gameName = g; lastGame = DateTime.UtcNow; gameActive = true; }
+            // Margen para hacer Alt+Tab sin perder el bufer.
+            else if (gameActive && (DateTime.UtcNow - lastGame).TotalSeconds > 60) gameActive = false;
+            if (gameActive != before && Config.GameOnly) Update();
+        }
+
+        void OnSessionSwitch(object s, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock) locked = true;
+            else if (e.Reason == SessionSwitchReason.SessionUnlock) locked = false;
+            else return;
+            Post(Update);
+        }
+
+        public void TogglePause() { Paused = !Paused; Update(); }
+
+        /// <summary>Devuelve null si todo fue bien, o un aviso para mostrar.</summary>
+        public string Apply(Config c, bool autoStart)
+        {
+            try { Directory.CreateDirectory(c.Folder); }
+            catch (Exception e) { return "No puedo usar esa carpeta: " + e.Message; }
+            hotkeyOk = RegisterKey(c.Hotkey);
+            string busy = hotkeyOk ? null : "El atajo " + Config.HotkeyText(c.Hotkey) + " lo usa otro programa. Elige otro.";
+            if (!hotkeyOk && c.Hotkey != Config.Hotkey)
+            {
+                hotkeyOk = RegisterKey(Config.Hotkey);
+                return busy;
+            }
+
+            bool restart = Config.NeedsRestart(c), autoChanged = Config.AutoClip != c.AutoClip;
+            Config = c;
+            if (restart) StopRecorder(); else if (rec != null) rec.SetSeconds(KeepSeconds);
+            if (autoChanged) StartCs2(); else plays.Configure(c, Math.Max(c.Seconds, RoundSeconds));
+            Update();
+
+            try { c.Save(); if (Config.AutoStart != autoStart) Config.AutoStart = autoStart; }
+            catch (Exception e) { return "Aplicado, pero no he podido guardar los ajustes: " + e.Message; }
+            return busy; // el resto de cambios ya esta aplicado
+        }
+
+        // ---- Clips ----
+        /// <summary>El juego activo o, si se acaba de salir de el, el que aparece en el tramo que se guarda.</summary>
+        string GameInClip()
+        {
+            string g = Game.Current();
+            if (g != null) return g;
+            return gameName != null && (DateTime.UtcNow - lastGame).TotalSeconds < Config.Seconds ? gameName : null;
+        }
+
+        public void SaveClip()
+        {
+            long now = Clock.Now;
+            Recorder r = rec;
+            Config c = Config;
+            if (r == null || !r.Running) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
+            if (Interlocked.CompareExchange(ref saving, 1, 0) != 0) return; // ya hay uno guardandose
+            string game = GameInClip() ?? "Desktop";
+            // En CS2 las jugadas automaticas tienen sus carpetas; los manuales van aparte.
+            string sub = game == "Counter-Strike 2" ? "Clips manuales" : "";
+            Store(r, c, now - c.Seconds * Clock.Second, now, "Clip", game, sub, delegate { Interlocked.Exchange(ref saving, 0); });
+        }
+
+        /// <summary>Carpeta de la jugada. Si el clip tiene varias, manda la mas importante.</summary>
+        static string PlayFolder(string label)
+        {
+            if (label.StartsWith("Clutch")) return "Clutch";
+            string[] parts = label.Split(new[] { " + " }, StringSplitOptions.None);
+            foreach (string f in new[] { "Ace", "4K", "3K", "Cuchillo", "Zeus", "One tap" })
+                if (Array.IndexOf(parts, f) >= 0) return f;
+            return "";
+        }
+
+        void CheckClutch(long from, long alive, long end, bool ct)
+        {
+            Recorder r = rec;
+            Config c = Config;
+            if (r == null || !r.Running) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                long start;
+                int rivals;
+                try { rivals = r.FindClutch(from, alive, ct, out start); }
+                catch (Exception) { return; }
+                if (rivals > 0)
+                    Post(delegate { SavePlay("Clutch 1v" + rivals, start - c.Before * Clock.Second, end + c.After * Clock.Second); });
+            });
+        }
+
+        void SavePlay(string label, long from, long to)
+        {
+            if (rec != null && rec.Running) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label), delegate { });
+        }
+
+        void Store(Recorder r, Config c, long from, long to, string label, string game, string sub, Action done)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                // El final puede no haber ocurrido todavia (cambio de ronda justo tras la jugada).
+                long wait = (to - Clock.Now) / 10000;
+                if (wait > 0) Thread.Sleep((int)Math.Min(wait, 30000));
+                string file = null, err = null;
+                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c.AudioKbps); }
+                catch (Exception e) { err = e.Message; }
+                done();
+                Post(delegate
+                {
+                    if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file), true, c.Sound);
+                    else Toast.Show("No se pudo guardar el clip", err, false, c.Sound);
+                });
+            });
+        }
+
+        public void OpenFolder()
+        {
+            try { Directory.CreateDirectory(Config.Folder); Process.Start("explorer.exe", "\"" + Config.Folder + "\""); }
+            catch (Exception e) { Toast.Show("No puedo abrir la carpeta", e.Message, false, false); }
+        }
+
+        // ---- Ventana ----
+        public void ShowWindow()
+        {
+            if (form == null)
+            {
+                form = new MainForm(this);
+                form.FormClosed += delegate { form.Dispose(); form = null; GC.Collect(); };
+            }
+            form.Show();
+            form.WindowState = FormWindowState.Normal;
+            form.Activate();
+        }
+
+        public void Exit() { Application.Exit(); }
+
+        // ---- Atajo global y mensajes ----
+        bool RegisterKey(Keys k)
+        {
+            Native.UnregisterHotKey(Handle, 1);
+            uint mods = 0x4000; // sin repeticion al mantener pulsado
+            if ((k & Keys.Alt) != 0) mods |= 1;
+            if ((k & Keys.Control) != 0) mods |= 2;
+            if ((k & Keys.Shift) != 0) mods |= 4;
+            return Native.RegisterHotKey(Handle, 1, mods, (uint)(k & Keys.KeyCode));
+        }
+
+        /// <summary>Mientras se elige un atajo nuevo, el actual no debe dispararse.</summary>
+        public void SuspendHotkey(bool on)
+        {
+            if (on) Native.UnregisterHotKey(Handle, 1); else hotkeyOk = RegisterKey(Config.Hotkey);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0312) { SaveClip(); return; }
+            if (m.Msg == 0x8001)
+            {
+                Action a = null;
+                lock (queue) if (queue.Count > 0) a = queue.Dequeue();
+                if (a != null) a();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool PostMessageW(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+        IntPtr hwnd; // copia accesible desde otros hilos
+        protected override void OnHandleChange() { hwnd = Handle; base.OnHandleChange(); }
+        void Post(Action a) { lock (queue) queue.Enqueue(a); PostMessageW(hwnd, 0x8001, IntPtr.Zero, IntPtr.Zero); }
+
+        public void Listen(WaitHandle h, Action a)
+        {
+            ThreadPool.RegisterWaitForSingleObject(h, delegate { Post(a); }, null, -1, false);
+        }
+
+        static Icon DotIcon(Color c)
+        {
+            using (var bmp = new Bitmap(32, 32))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    Theme.Fill(g, new RectangleF(1, 1, 30, 30), 9, Theme.Back);
+                    using (var pen = new Pen(c, 3.5f)) g.DrawEllipse(pen, 7, 7, 18, 18);
+                    using (var b = new SolidBrush(c)) g.FillEllipse(b, 12, 12, 8, 8);
+                }
+                return Icon.FromHandle(bmp.GetHicon()); // vive lo que dure el proceso
+            }
+        }
+
+        public void Dispose()
+        {
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            gameTimer.Dispose();
+            if (cs2 != null) cs2.Dispose();
+            Native.UnregisterHotKey(Handle, 1);
+            StopRecorder();
+            tray.Visible = false;
+            tray.Dispose();
+            DestroyHandle();
+        }
+    }
+}

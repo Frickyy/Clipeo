@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Threading;
+
+namespace Clipeo
+{
+    static class Ffmpeg
+    {
+        static string path;
+
+        public static string Path
+        {
+            get
+            {
+                if (path != null && File.Exists(path)) return path;
+                var dirs = new List<string> { System.Windows.Forms.Application.StartupPath };
+                dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
+                foreach (string d in dirs)
+                {
+                    try
+                    {
+                        string f = System.IO.Path.Combine(d.Trim().Trim('"'), "ffmpeg.exe");
+                        if (d.Trim().Length > 0 && File.Exists(f)) return path = f;
+                    }
+                    catch (ArgumentException) { }
+                }
+                return null;
+            }
+        }
+
+        public static Process Start(string args, bool output = false)
+        {
+            if (Path == null) throw new FileNotFoundException("No encuentro ffmpeg.exe");
+            var p = new Process();
+            p.StartInfo = new ProcessStartInfo(Path, args)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardInput = true,
+                RedirectStandardOutput = output
+            };
+            p.Start();
+            Native.KillWithParent(p);
+            return p;
+        }
+    }
+
+    /// <summary>Mantiene ffmpeg capturando y llena los buferes. Se recupera solo si la captura se corta.</summary>
+    class Recorder
+    {
+        readonly Config cfg;
+        readonly VideoBuffer video = new VideoBuffer();
+        readonly AudioCapture pc, mic;
+        readonly ManualResetEvent stop = new ManualResetEvent(false);
+        Thread thread;
+        Process proc;
+        readonly object procLock = new object();
+        bool wgcOnly;
+
+        public volatile bool Running;        // esta llegando video
+        public volatile string Error;
+
+        public Recorder(Config c)
+        {
+            cfg = c;
+            if (c.PcAudio) pc = new AudioCapture(true, c.PcDevice);
+            if (c.Mic) mic = new AudioCapture(false, c.MicDevice);
+            SetSeconds(c.Seconds);
+        }
+
+        public void SetSeconds(int s)
+        {
+            video.KeepSeconds = s;
+            if (pc != null) pc.KeepSeconds = s;
+            if (mic != null) mic.KeepSeconds = s;
+        }
+
+        public double BufferedSeconds { get { return video.BufferedSeconds; } }
+        public long Bytes { get { return video.Bytes + (pc == null ? 0 : pc.Bytes) + (mic == null ? 0 : mic.Bytes); } }
+
+        public void Start()
+        {
+            if (pc != null) pc.Start();
+            if (mic != null) mic.Start();
+            thread = new Thread(Run) { IsBackground = true, Name = "video" };
+            thread.Start();
+        }
+
+        public void Stop()
+        {
+            stop.Set();
+            Kill();
+            if (thread != null) thread.Join(3000);
+            if (pc != null) pc.Stop();
+            if (mic != null) mic.Stop();
+            video.Clear();
+        }
+
+        void Kill()
+        {
+            lock (procLock)
+                if (proc != null) try { proc.Kill(); } catch { }
+        }
+
+        void Run()
+        {
+            int fails = 0;
+            while (!stop.WaitOne(0))
+            {
+                var sw = Stopwatch.StartNew();
+                string err = null;
+                try { err = CaptureOnce(); }
+                catch (Exception e) { err = e.Message; }
+                Running = false;
+                if (stop.WaitOne(0)) return;
+
+                // Cortes normales: cambio de modo de pantalla, juego que entra en pantalla completa...
+                if (sw.ElapsedMilliseconds > 5000) fails = 0; else fails++;
+                if (fails >= 2)
+                {
+                    Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
+                    wgcOnly = !wgcOnly; // probar el otro metodo de captura
+                }
+                if (stop.WaitOne(Math.Min(10000, 200 + fails * 1000))) return;
+            }
+        }
+
+        string BuildArgs(MonitorInfo m, string pipe, out string key)
+        {
+            int w = m.Width, h = m.Height;
+            bool scale = cfg.Height > 0 && cfg.Height < m.Height;
+            if (scale) { h = cfg.Height; w = (int)Math.Round(m.Width * (double)h / m.Height / 2) * 2; }
+            w &= ~1; h &= ~1;
+            string cursor = cfg.Cursor ? "1" : "0";
+
+            // Nativa: Desktop Duplication (lo mas barato). Reducida: Windows Graphics Capture, que escala en la GPU.
+            string filter = !scale && !wgcOnly
+                ? "ddagrab=output_idx=" + m.Output + ":framerate=" + cfg.Fps + ":draw_mouse=" + cursor
+                : "gfxcapture=hmonitor=" + m.Handle + ":max_framerate=" + cfg.Fps + ":capture_cursor=" + cursor
+                  + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic,fps=" + cfg.Fps;
+
+            string enc;
+            if (m.Vendor == 0x10DE)
+                enc = cfg.Codec + "_nvenc -preset p4 -tune hq -rc vbr -delay 0";
+            else if (m.Vendor == 0x1002)
+                enc = cfg.Codec + "_amf -usage transcoding -quality balanced -rc vbr_peak";
+            else
+            {
+                filter += ",hwdownload,format=bgra,format=yuv420p";
+                enc = cfg.Codec == "hevc" ? "libx265 -preset ultrafast" : "libx264 -preset ultrafast";
+            }
+
+            key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps;
+            return "-hide_banner -loglevel error -nostdin -init_hw_device d3d11va=gpu:" + m.Adapter + " -filter_hw_device gpu"
+                + " -filter_complex \"" + filter + "[v]\" -map \"[v]\" -c:v " + enc
+                + " -b:v " + cfg.Mbps + "M -maxrate " + cfg.Mbps * 1500 + "k -bufsize " + cfg.Mbps * 2 + "M"
+                + " -g " + cfg.Fps + " -bf 0 -muxdelay 0 -muxpreload 0 -flush_packets 1"
+                + " -mpegts_start_pid 0x100 -mpegts_pmt_start_pid 0x1000 -f mpegts -y \\\\.\\pipe\\" + pipe;
+        }
+
+        string CaptureOnce()
+        {
+            var m = MonitorInfo.Find(cfg.Monitor);
+            if (m == null) return "No hay ningún monitor disponible";
+            string name = "clipeo-" + Guid.NewGuid().ToString("N"), key;
+            string args = BuildArgs(m, name, out key);
+            using (var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous, 1 << 20, 0))
+            {
+                var log = new StringBuilder();
+                Process p;
+                lock (procLock)
+                {
+                    if (stop.WaitOne(0)) return null;
+                    p = proc = Ffmpeg.Start(args);
+                }
+                try
+                {
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null && log.Length < 2000) lock (log) log.AppendLine(e.Data); };
+                    p.BeginErrorReadLine();
+                    try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+
+                    var ar = pipe.BeginWaitForConnection(null, null);
+                    while (!ar.AsyncWaitHandle.WaitOne(200))
+                        if (p.HasExited) { lock (log) return FirstLine(log.ToString()); }
+                    pipe.EndWaitForConnection(ar);
+
+                    video.BeginSession(key);
+                    var buf = new byte[1 << 18];
+                    int n;
+                    while ((n = pipe.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        video.Feed(buf, n, Clock.Now);
+                        if (!Running) { Running = true; Error = null; }
+                    }
+                    lock (log) return FirstLine(log.ToString());
+                }
+                finally
+                {
+                    lock (procLock)
+                    {
+                        try { if (!p.HasExited) p.Kill(); } catch { }
+                        proc = null;
+                        p.Dispose();
+                    }
+                }
+            }
+        }
+
+        static string FirstLine(string s)
+        {
+            s = s.Trim();
+            int i = s.IndexOf('\n');
+            return i < 0 ? s : s.Substring(0, i).Trim();
+        }
+
+        /// <summary>Rivales que quedaban cuando el jugador se quedo solo en esa ronda, o 0 si no paso.</summary>
+        public int FindClutch(long from, long to, bool ct, out long start)
+        {
+            start = 0;
+            var gops = video.Snapshot(from, to);
+            try
+            {
+                gops.RemoveAll(g => g.Wall < from);
+                // Casi siempre basta con mirar el final: si quedaban companeros vivos, no hay nada que buscar.
+                var last = AliveReader.Read(gops.GetRange(Math.Max(0, gops.Count - 5), Math.Min(5, gops.Count)));
+                for (int i = last.Count - 1; i >= 0; i--)
+                {
+                    int mine = ct ? last[i].Ct : last[i].T;
+                    if (mine > 1) return 0;
+                    if (mine >= 0) break;
+                }
+                return AliveReader.FindClutch(AliveReader.Read(gops), ct, out start);
+            }
+            finally { video.Release(); }
+        }
+
+        readonly object saveLock = new object();
+
+        /// <summary>Guarda el tramo [from, end]. Devuelve la ruta del .mp4.</summary>
+        public string SaveClip(long from, long end, string label, string folder, int audioKbps)
+        {
+            Thread.Sleep(300); // dejar que lleguen los fotogramas y el audio del instante de la pulsacion
+            string tmp = Path.Combine(Path.GetTempPath(), "clipeo-" + Guid.NewGuid().ToString("N"));
+            var gops = video.Snapshot(from, end);
+            Monitor.Enter(saveLock); // los clips que coincidan se guardan de uno en uno
+            try
+            {
+                if (gops.Count == 0) throw new InvalidOperationException("Todavía no hay nada grabado en el búfer");
+                Directory.CreateDirectory(folder);
+                Directory.CreateDirectory(tmp);
+                long start = gops[0].Wall;
+
+                // Un .ts por sesion; "duration" conserva los huecos si la captura se reinicio por el medio.
+                var list = new StringBuilder("ffconcat version 1.0\n");
+                for (int i = 0, part = 0; i < gops.Count; part++)
+                {
+                    Session s = gops[i].S;
+                    long partStart = gops[i].Wall;
+                    string file = "p" + part + ".ts";
+                    using (var f = new FileStream(Path.Combine(tmp, file), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 18))
+                    {
+                        f.Write(s.Pat, 0, 188);
+                        f.Write(s.Pmt, 0, 188);
+                        for (; i < gops.Count && gops[i].S == s; i++) VideoBuffer.Write(gops[i], f);
+                    }
+                    list.Append("file '" + file + "'\n");
+                    if (i < gops.Count) list.Append("duration " + Sec(gops[i].Wall - partStart) + "\n");
+                }
+                string listPath = Path.Combine(tmp, "lista.txt");
+                File.WriteAllText(listPath, list.ToString(), new UTF8Encoding(false));
+
+                string inputs = " -f concat -safe 0 -i " + Q(listPath), maps = " -map 0:v";
+                int audios = 0;
+                foreach (var a in new[] { pc, mic })
+                {
+                    if (a == null) continue;
+                    string raw = Path.Combine(tmp, "a" + audios + ".raw");
+                    a.WriteRange(raw, start, end);
+                    inputs += " -f s16le -ar 48000 -ac 2 -i " + Q(raw);
+                    audios++;
+                }
+                if (audios == 1) maps += " -map 1:a";
+                if (audios == 2) maps = " -filter_complex \"[1:a][2:a]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97:level=0[a]\""
+                    + maps + " -map \"[a]\"";
+                if (audios > 0) maps += " -c:a aac -b:a " + audioKbps + "k";
+
+                string name = label + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"), output = Path.Combine(folder, name + ".mp4");
+                for (int k = 2; File.Exists(output); k++) output = Path.Combine(folder, name + " (" + k + ").mp4");
+
+                string args = "-hide_banner -loglevel error -nostdin -n" + inputs + maps + " -c:v copy"
+                    + (cfg.Codec == "hevc" ? " -tag:v hvc1" : "")
+                    + " -t " + Sec(end - start) + " -movflags +faststart " + Q(output);
+                using (var p = Ffmpeg.Start(args))
+                {
+                    string err = p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+                    if (p.ExitCode != 0)
+                    {
+                        try { File.Delete(output); } catch { }
+                        throw new IOException("ffmpeg: " + FirstLine(err));
+                    }
+                }
+                return output;
+            }
+            finally
+            {
+                Monitor.Exit(saveLock);
+                video.Release();
+                try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        static string Q(string s) { return "\"" + s + "\""; }
+        static string Sec(long t) { return (t / (double)Clock.Second).ToString("0.000000", CultureInfo.InvariantCulture); }
+    }
+}

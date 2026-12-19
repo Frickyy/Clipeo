@@ -1,0 +1,6 @@
+# Ajustes personales: contienen la clave local de CS2
+clipeo.ini
+# Se publican en Releases
+*.exe
+*.exe.config
+*.zip

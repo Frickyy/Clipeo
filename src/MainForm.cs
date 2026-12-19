@@ -1,0 +1,268 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace Clipeo
+{
+    /// <summary>Ventana de ajustes. Solo existe mientras esta abierta; al cerrarla se libera todo.</summary>
+    class MainForm : Form
+    {
+        readonly App app;
+        Config cfg;
+        bool loading;
+
+        readonly Btn save = new Btn("") { Primary = true, Font = Theme.Big };
+        readonly Btn pause = new Btn(""), apply = new Btn("Aplicar cambios") { Primary = true };
+        readonly Label status = new Label(), buffer = new Label(), estimate = new Label(), folder = new Label(), note = new Label(),
+            secText = new Label();
+        readonly Slider secSlider = new Slider(new[] { 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800 });
+        readonly NumBox secBox = new NumBox(Config.MinSeconds, Config.MaxSeconds, "s");
+        readonly Slider rateSlider = new Slider(new[] { 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150 });
+        readonly NumBox rateBox = new NumBox(Config.MinMbps, Config.MaxMbps, "Mbps");
+        readonly Btn[] presets = { new Btn("Baja"), new Btn("Media"), new Btn("Alta"), new Btn("Ultra") };
+        static readonly int[,] PresetValues = { { 720, 30, 5 }, { 1080, 60, 12 }, { 0, 60, 25 }, { 0, 60, 50 } }; // altura, fps, Mbps
+        readonly Drop res = new Drop(), fps = new Drop(), codec = new Drop(), aac = new Drop(), monitor = new Drop(),
+            pcDevice = new Drop(), micDevice = new Drop();
+        readonly Toggle pcAudio = new Toggle("") { AccessibleName = "Audio del PC" }, mic = new Toggle("") { AccessibleName = "Micrófono" }, cursor = new Toggle("Mostrar el cursor"),
+            games = new Toggle("Grabar solo mientras estoy en un juego"), sound = new Toggle("Sonido al guardar un clip"),
+            auto = new Toggle("Iniciar con Windows");
+        readonly Toggle autoClip = new Toggle("") { AccessibleName = "Clips automáticos en Counter-Strike 2" };
+        readonly Btn[] plays = { new Btn("Ace"), new Btn("4K"), new Btn("3K"), new Btn("Clutch"), new Btn("One tap"), new Btn("Cuchillo"), new Btn("Zeus") };
+        static readonly string[] PlayKeys = { "ace", "4k", "3k", "clutch", "onetap", "cuchillo", "zeus" };
+        readonly NumBox before = new NumBox(0, 30, "s antes"), after = new NumBox(0, 30, "s después");
+        readonly Label cs2Status = new Label();
+        readonly HotkeyBox hotkey = new HotkeyBox();
+        readonly Timer timer = new Timer { Interval = 500 };
+
+        static int S(int v) { return Theme.S(v); }
+
+        public MainForm(App app)
+        {
+            this.app = app;
+            Text = "Clipeo";
+            Icon = app.AppIcon;
+            BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Normal;
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(S(820), S(696));
+            Build();
+            LoadConfig();
+            timer.Tick += delegate { RefreshStatus(); };
+            timer.Start();
+            app.StateChanged += RefreshStatus;
+            RefreshStatus();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            int on = 1;
+            Native.DwmSetWindowAttribute(Handle, 20, ref on, 4); // barra de titulo oscura
+            base.OnHandleCreated(e);
+        }
+
+        protected override void Dispose(bool d)
+        {
+            if (d) { timer.Dispose(); app.StateChanged -= RefreshStatus; }
+            base.Dispose(d);
+        }
+
+        static void Put(Control parent, Control c, int x, int y, int w, int h) { c.SetBounds(S(x), S(y), S(w), S(h)); parent.Controls.Add(c); }
+        static void Lbl(Control parent, string t, int x, int y, int w)
+        {
+            Put(parent, new Label { Text = t, ForeColor = Theme.Dim, BackColor = Theme.Card, TextAlign = ContentAlignment.MiddleLeft }, x - 3, y, w, 30);
+        }
+
+        void Build()
+        {
+            foreach (var l in new[] { status, buffer, estimate, folder, note, secText, cs2Status })
+            {
+                l.BackColor = Theme.Card; l.ForeColor = Theme.Dim; l.AutoEllipsis = true; l.UseMnemonic = false;
+                l.TextAlign = ContentAlignment.MiddleLeft;
+            }
+
+            // ---- Cabecera ----
+            var top = new Card(null);
+            Put(this, top, 16, 16, 788, 84);
+            Put(top, save, 16, 16, 330, 52);
+            status.Font = Theme.Bold;
+            Put(top, status, 364, 16, 290, 26);
+            Put(top, buffer, 364, 42, 290, 26);
+            Put(top, pause, 672, 24, 100, 36);
+
+            // ---- Duracion ----
+            var dur = new Card("Cuánto tiempo hacia atrás");
+            Put(this, dur, 16, 112, 388, 106);
+            Put(dur, secSlider, 6, 38, 278, 30);
+            Put(dur, secBox, 296, 38, 78, 30);
+            Put(dur, secText, 11, 70, 362, 24);
+
+            // ---- Calidad ----
+            var q = new Card("Calidad");
+            Put(this, q, 16, 230, 388, 290);
+            for (int i = 0; i < 4; i++) Put(q, presets[i], 14 + i * 91, 40, 87, 32);
+            Lbl(q, "Resolución", 14, 84, 100); Put(q, res, 120, 84, 254, 30);
+            Lbl(q, "FPS", 14, 120, 100); Put(q, fps, 120, 120, 254, 30);
+            Lbl(q, "Bits de vídeo", 14, 156, 100); Put(q, rateSlider, 112, 156, 166, 30); Put(q, rateBox, 286, 156, 88, 30);
+            Lbl(q, "Códec", 14, 192, 100); Put(q, codec, 120, 192, 254, 30);
+            Lbl(q, "Bits de audio", 14, 228, 100); Put(q, aac, 120, 228, 254, 30);
+            estimate.Font = Theme.Small;
+            Put(q, estimate, 11, 262, 366, 22);
+
+            // ---- Captura ----
+            var cap = new Card("Qué se graba");
+            Put(this, cap, 416, 112, 388, 212);
+            Lbl(cap, "Monitor", 14, 38, 90); Put(cap, monitor, 120, 38, 254, 30);
+            Lbl(cap, "Audio del PC", 14, 74, 100); Put(cap, pcDevice, 120, 74, 206, 30); Put(cap, pcAudio, 332, 74, 42, 30);
+            Lbl(cap, "Micrófono", 14, 110, 100); Put(cap, micDevice, 120, 110, 206, 30); Put(cap, mic, 332, 110, 42, 30);
+            Put(cap, cursor, 14, 144, 360, 30);
+            Put(cap, games, 14, 174, 360, 30);
+
+            // ---- General ----
+            var gen = new Card("General");
+            Put(this, gen, 416, 336, 388, 184);
+            var change = new Btn("Cambiar"); var open = new Btn("Abrir");
+            Lbl(gen, "Atajo", 14, 38, 90); Put(gen, hotkey, 120, 38, 254, 30);
+            Put(gen, folder, 11, 74, 198, 30); Put(gen, change, 216, 74, 82, 30); Put(gen, open, 304, 74, 70, 30);
+            Put(gen, sound, 14, 110, 360, 30);
+            Put(gen, auto, 14, 142, 360, 30);
+
+            // ---- Jugadas de CS2 ----
+            var cs = new Card("Clips automáticos en Counter-Strike 2");
+            Put(this, cs, 16, 532, 788, 100);
+            cs2Status.TextAlign = ContentAlignment.MiddleRight;
+            Put(cs, cs2Status, 330, 8, 396, 26);
+            Put(cs, autoClip, 732, 6, 42, 30);
+            for (int i = 0; i < plays.Length; i++) Put(cs, plays[i], 14 + i * 78, 50, 73, 32);
+            Put(cs, before, 566, 51, 98, 30);
+            Put(cs, after, 672, 51, 102, 30);
+
+            // ---- Pie ----
+            note.BackColor = Theme.Back;
+            Put(this, note, 18, 644, 600, 36);
+            apply.BackColor = Theme.Back;
+            Put(this, apply, 634, 644, 170, 36);
+
+            // ---- Opciones ----
+            foreach (int f in new[] { 30, 60, 90, 120, 144 }) fps.Add(f + " fps", f);
+            if (!fps.Has(app.Config.Fps)) fps.Add(app.Config.Fps + " fps", app.Config.Fps);
+            codec.Add("H.264 (más compatible)", "h264");
+            codec.Add("HEVC / H.265 (más calidad)", "hevc");
+            foreach (int k in new[] { 96, 128, 160, 192, 256, 320 }) aac.Add(k + " kbps", k);
+            if (!aac.Has(app.Config.AudioKbps)) aac.Add(app.Config.AudioKbps + " kbps", app.Config.AudioKbps);
+            monitor.Add("Principal", "");
+            int n = 1;
+            foreach (var m in MonitorInfo.All()) monitor.Add("Pantalla " + n++ + " (" + m.Width + "×" + m.Height + ")", m.Device);
+            FillDevices(pcDevice, true, app.Config.PcDevice);
+            FillDevices(micDevice, false, app.Config.MicDevice);
+            res.Add("Nativa del monitor", 0);
+            foreach (int h in new[] { 2160, 1440, 1080, 900, 720, 480 }) res.Add(h + "p", h);
+            if (!res.Has(app.Config.Height)) res.Add(app.Config.Height + "p", app.Config.Height);
+
+            // ---- Eventos ----
+            save.Click += delegate { app.SaveClip(); };
+            pause.Click += delegate { app.TogglePause(); };
+            apply.Click += delegate { Apply(); };
+            secSlider.Changed += delegate { secBox.Value = secSlider.Value; Edited(); };
+            secBox.Changed += delegate { secSlider.Value = secBox.Value; Edited(); };
+            rateSlider.Changed += delegate { rateBox.Value = rateSlider.Value; Edited(); };
+            rateBox.Changed += delegate { rateSlider.Value = rateBox.Value; Edited(); };
+            foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, before, after })
+                w.Changed += delegate { Edited(); };
+            for (int i = 0; i < 4; i++)
+            {
+                int k = i;
+                presets[i].Click += delegate
+                {
+                    res.Value = PresetValues[k, 0]; fps.Value = PresetValues[k, 1];
+                    rateBox.Value = rateSlider.Value = PresetValues[k, 2];
+                    Edited();
+                };
+            }
+            foreach (var p in plays) { var b = p; b.Click += delegate { b.Selected = !b.Selected; Edited(); }; }
+            hotkey.Listening += app.SuspendHotkey;
+            change.Click += delegate
+            {
+                using (var d = new FolderBrowserDialog { Description = "Carpeta donde guardar los clips", SelectedPath = cfg.Folder })
+                    if (d.ShowDialog(this) == DialogResult.OK) { cfg.Folder = d.SelectedPath; folder.Text = cfg.Folder; Edited(); }
+            };
+            open.Click += delegate { app.OpenFolder(); };
+        }
+
+        static void FillDevices(Drop d, bool outputs, string current)
+        {
+            d.Add("Predeterminado", "");
+            foreach (var a in AudioDevice.All(outputs)) d.Add(a.Name, a.Id);
+            if (!d.Has(current)) d.Add("Dispositivo desconectado", current);
+        }
+
+        void LoadConfig()
+        {
+            loading = true;
+            cfg = app.Config.Clone();
+            secBox.Value = secSlider.Value = cfg.Seconds;
+            rateBox.Value = rateSlider.Value = cfg.Mbps;
+            res.Value = cfg.Height; fps.Value = cfg.Fps; codec.Value = cfg.Codec; aac.Value = cfg.AudioKbps; monitor.Value = cfg.Monitor;
+            pcDevice.Value = cfg.PcDevice; micDevice.Value = cfg.MicDevice;
+            pcAudio.On = cfg.PcAudio; mic.On = cfg.Mic; cursor.On = cfg.Cursor; games.On = cfg.GameOnly; sound.On = cfg.Sound;
+            auto.On = Config.AutoStart;
+            autoClip.On = cfg.AutoClip; before.Value = cfg.Before; after.Value = cfg.After;
+            for (int i = 0; i < plays.Length; i++) plays[i].Selected = Array.IndexOf(cfg.Plays.Split(','), PlayKeys[i]) >= 0;
+            hotkey.Key = cfg.Hotkey;
+            folder.Text = cfg.Folder;
+            loading = false;
+            Edited();
+            apply.Enabled = false;
+        }
+
+        void Edited()
+        {
+            if (loading) return;
+            cfg.Seconds = secBox.Value; cfg.Mbps = rateBox.Value;
+            cfg.Height = (int)res.Value; cfg.Fps = (int)fps.Value; cfg.Codec = (string)codec.Value;
+            cfg.AudioKbps = (int)aac.Value; cfg.Monitor = (string)monitor.Value;
+            cfg.PcDevice = (string)pcDevice.Value; cfg.MicDevice = (string)micDevice.Value;
+            cfg.PcAudio = pcAudio.On; cfg.Mic = mic.On; cfg.Cursor = cursor.On; cfg.GameOnly = games.On; cfg.Sound = sound.On;
+            cfg.Hotkey = hotkey.Key;
+            cfg.AutoClip = autoClip.On; cfg.Before = before.Value; cfg.After = after.Value;
+            var on = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < plays.Length; i++) { if (plays[i].Selected) on.Add(PlayKeys[i]); plays[i].Enabled = cfg.AutoClip; }
+            cfg.Plays = string.Join(",", on.ToArray());
+
+            for (int i = 0; i < 4; i++)
+                presets[i].Selected = PresetValues[i, 0] == cfg.Height && PresetValues[i, 1] == cfg.Fps && PresetValues[i, 2] == cfg.Mbps;
+            double mb = (cfg.Mbps * 1000.0 + cfg.AudioKbps) * cfg.Seconds / 8 / 1000;
+            int tracks = (cfg.PcAudio ? 1 : 0) + (cfg.Mic ? 1 : 0);
+            double ram = cfg.Mbps * 1.04 * (cfg.Seconds + 3) / 8 + tracks * 0.192 * (cfg.Seconds + 5);
+            estimate.Text = "Por clip: unos " + SizeText(mb) + "   ·   Búfer en RAM: unos " + SizeText(ram);
+            estimate.ForeColor = ram > 2000 ? Theme.Accent : Theme.Dim;
+
+            apply.Enabled = true;
+            note.ForeColor = Theme.Dim;
+            note.Text = app.Config.NeedsRestart(cfg) ? "Al aplicar, el búfer actual se vacía y empieza de nuevo." : "";
+        }
+
+        static string SizeText(double mb) { return mb < 1000 ? Math.Round(mb) + " MB" : (mb / 1000).ToString("0.0") + " GB"; }
+
+        void Apply()
+        {
+            secBox.Commit(); rateBox.Commit(); before.Commit(); after.Commit();
+            string err = app.Apply(cfg.Clone(), auto.On);
+            apply.Enabled = err != null;
+            note.ForeColor = err != null ? Theme.Accent : Theme.Dim;
+            note.Text = err ?? "Cambios guardados.";
+        }
+
+        void RefreshStatus()
+        {
+            save.Text = "Guardar últimos " + Config.TimeText(app.Config.Seconds);
+            secText.Text = (app.HotkeyOk ? Config.HotkeyText(app.Config.Hotkey) + " guarda" : "Atajo ocupado: elige otro. Se guardan") + " los últimos " + Config.TimeText(cfg.Seconds) + ".";
+            save.Enabled = app.CanSave;
+            pause.Text = app.Paused ? "Reanudar" : "Pausar";
+            status.Text = app.StatusText;
+            status.ForeColor = app.HasError ? Theme.Accent : app.CanSave ? Theme.Ok : Theme.Dim;
+            buffer.Text = app.BufferText;
+            cs2Status.Text = app.Cs2Status;
+        }
+    }
+}
