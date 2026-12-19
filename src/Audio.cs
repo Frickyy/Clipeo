@@ -14,7 +14,7 @@ namespace Clipeo
     {
         public const int Rate = 48000, Frame = 4;
 
-        class Chunk { public long Time; public byte[] Data; }
+        public class Chunk { public long Time; public byte[] Data; }
 
         readonly bool loopback;
         readonly string device; // id elegido, o "" para seguir al predeterminado
@@ -176,11 +176,12 @@ namespace Clipeo
                 }
         }
 
+        /// <summary>Lista de lo grabado, sin copiar los datos.</summary>
+        public List<Chunk> Snapshot() { lock (sync) return new List<Chunk>(chunks); }
+
         /// <summary>Escribe PCM continuo de [from, to), rellenando con silencio los huecos.</summary>
-        public void WriteRange(string path, long from, long to)
+        public static void WriteRange(List<Chunk> list, string path, long from, long to)
         {
-            Chunk[] list;
-            lock (sync) { list = new Chunk[chunks.Count]; chunks.CopyTo(list, 0); }
             long total = (to - from) * Rate / Clock.Second, pos = 0;
             const int tolerance = Rate / 50; // 20 ms: por debajo se asume continuo, para no meter chasquidos
             using (var f = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 18))

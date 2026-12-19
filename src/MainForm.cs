@@ -233,14 +233,17 @@ namespace Clipeo
                 presets[i].Selected = PresetValues[i, 0] == cfg.Height && PresetValues[i, 1] == cfg.Fps && PresetValues[i, 2] == cfg.Mbps;
             double mb = (cfg.Mbps * 1000.0 + cfg.AudioKbps) * cfg.Seconds / 8 / 1000;
             int tracks = (cfg.PcAudio ? 1 : 0) + (cfg.Mic ? 1 : 0);
-            double ram = cfg.Mbps * 1.04 * (cfg.Seconds + 3) / 8 + tracks * 0.192 * (cfg.Seconds + 5);
-            estimate.Text = "Por clip: unos " + SizeText(mb) + "   ·   Búfer en RAM: unos " + SizeText(ram);
-            estimate.ForeColor = ram > 2000 ? Theme.Accent : Theme.Dim;
+            int kept = cfg.AutoClip ? App.RoundSeconds(cfg) : cfg.Seconds; // con CS2 abierto se guarda la ronda entera
+            double ram = Ram(cfg.Seconds, tracks), most = Ram(kept, tracks);
+            estimate.Text = "Por clip: " + SizeText(mb) + "   ·   Búfer en RAM: "  + SizeText(ram) + (kept > cfg.Seconds ? " (" + SizeText(most) + " con CS2)" : "");
+            estimate.ForeColor = most > 2000 ? Theme.Accent : Theme.Dim;
 
             apply.Enabled = true;
             note.ForeColor = Theme.Dim;
             note.Text = app.Config.NeedsRestart(cfg) ? "Al aplicar, el búfer actual se vacía y empieza de nuevo." : "";
         }
+
+        double Ram(int seconds, int tracks) { return cfg.Mbps * 1.04 * (seconds + 3) / 8 + tracks * 0.192 * (seconds + 5); }
 
         static string SizeText(double mb) { return mb < 1000 ? Math.Round(mb) + " MB" : (mb / 1000).ToString("0.0") + " GB"; }
 

@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clipeo")]
 [assembly: System.Reflection.AssemblyProduct("Clipeo")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 
 namespace Clipeo
 {
@@ -69,6 +69,8 @@ namespace Clipeo
         DateTime lastGame;
         string gameName;
         int saving;
+        int storing, uncopied;   // clips en marcha, y los que aun no han tomado su parte del bufer
+        readonly ManualResetEvent hurry = new ManualResetEvent(false);
         readonly Cs2Plays plays = new Cs2Plays();
         Cs2Listener cs2;
         bool cfgWritten;
@@ -153,6 +155,10 @@ namespace Clipeo
         void StopRecorder()
         {
             if (rec == null) return;
+            // Los clips que esperaban su margen final se guardan con lo que haya, en vez de perderse.
+            hurry.Set();
+            for (int i = 0; i < 60 && Thread.VolatileRead(ref uncopied) > 0; i++) Thread.Sleep(50);
+            hurry.Reset();
             rec.Stop();
             rec = null;
             GC.Collect(); // devolver el bufer a Windows en el momento
@@ -160,7 +166,7 @@ namespace Clipeo
 
         /// <summary>Con CS2 abierto hace falta bufer para una ronda larga, aunque los clips manuales sean cortos.</summary>
         /// <summary>Ronda competitiva entera (1:55 + 40 s de bomba = 155 s), los margenes elegidos y algo de holgura.</summary>
-        static int RoundSeconds(Config c) { return Math.Max(c.Seconds, 166 + c.Before + c.After); }
+        public static int RoundSeconds(Config c) { return Math.Max(c.Seconds, 166 + c.Before + c.After); }
 
         int KeepSeconds { get { return cs2 != null && cs2.Connected ? RoundSeconds(Config) : Config.Seconds; } }
 
@@ -258,11 +264,12 @@ namespace Clipeo
         /// <summary>Carpeta de la jugada. Si el clip tiene varias, manda la mas importante.</summary>
         static string PlayFolder(string label)
         {
-            if (label.StartsWith("Clutch")) return "Clutch";
             string[] parts = label.Split(new[] { " + " }, StringSplitOptions.None);
+            bool clutch = parts[0].StartsWith("Clutch"); // con 3K, 4K o ace tiene carpeta propia: "Clutch 4K"
             foreach (string f in new[] { "Ace", "4K", "3K", "Cuchillo", "Zeus", "One tap" })
-                if (Array.IndexOf(parts, f) >= 0) return f;
-            return "";
+                if (Array.IndexOf(parts, f) >= 0)
+                    return !clutch ? f : f == "Ace" || f == "4K" || f == "3K" ? "Clutch " + f : "Clutch";
+            return clutch ? "Clutch" : "";
         }
 
         void CheckClutch(long from, long alive, bool ct, Action<int, long> done)
@@ -285,14 +292,20 @@ namespace Clipeo
 
         void Store(Recorder r, Config c, long from, long to, string label, string game, string sub, Action done)
         {
+            Interlocked.Increment(ref storing);
+            Interlocked.Increment(ref uncopied);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 // El final puede no haber ocurrido todavia (cambio de ronda justo tras la jugada).
                 long wait = (to - Clock.Now) / 10000;
-                if (wait > 0) Thread.Sleep((int)Math.Min(wait, 30000));
+                if (wait > 0) hurry.WaitOne((int)Math.Min(wait, 30000));
                 string file = null, err = null;
-                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c.AudioKbps); }
+                int held = 1;
+                Action copied = delegate { if (Interlocked.Exchange(ref held, 0) == 1) Interlocked.Decrement(ref uncopied); };
+                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c.AudioKbps, copied); }
                 catch (Exception e) { err = e.Message; }
+                copied();
+                Interlocked.Decrement(ref storing);
                 done();
                 Post(delegate
                 {
@@ -385,8 +398,10 @@ namespace Clipeo
             gameTimer.Dispose();
             if (cs2 != null) cs2.Dispose();
             Native.UnregisterHotKey(Handle, 1);
-            StopRecorder();
             tray.Visible = false;
+            StopRecorder();
+            // Cerrar a mitad de un guardado dejaria un .mp4 roto.
+            for (int i = 0; i < 600 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
             tray.Dispose();
             DestroyHandle();
         }

@@ -241,11 +241,15 @@ namespace Clipeo
         readonly object saveLock = new object();
 
         /// <summary>Guarda el tramo [from, end]. Devuelve la ruta del .mp4.</summary>
-        public string SaveClip(long from, long end, string label, string folder, int audioKbps)
+        public string SaveClip(long from, long end, string label, string folder, int audioKbps, Action copied = null)
         {
             Thread.Sleep(300); // dejar que lleguen los fotogramas y el audio del instante de la pulsacion
             string tmp = Path.Combine(Path.GetTempPath(), "clipeo-" + Guid.NewGuid().ToString("N"));
+            end = Math.Min(end, Clock.Now); // al cerrar Clipeo puede no haber llegado el margen final
             var gops = video.Snapshot(from, end);
+            var sound = new List<KeyValuePair<AudioCapture, List<AudioCapture.Chunk>>>();
+            foreach (var a in new[] { pc, mic }) if (a != null) sound.Add(new KeyValuePair<AudioCapture, List<AudioCapture.Chunk>>(a, a.Snapshot()));
+            if (copied != null) copied(); // desde aqui ya no importa que se vacie el bufer
             Monitor.Enter(saveLock); // los clips que coincidan se guardan de uno en uno
             try
             {
@@ -275,11 +279,10 @@ namespace Clipeo
 
                 string inputs = " -f concat -safe 0 -i " + Q(listPath), maps = " -map 0:v";
                 int audios = 0;
-                foreach (var a in new[] { pc, mic })
+                foreach (var a in sound)
                 {
-                    if (a == null) continue;
                     string raw = Path.Combine(tmp, "a" + audios + ".raw");
-                    a.WriteRange(raw, start, end);
+                    AudioCapture.WriteRange(a.Value, raw, start, end);
                     inputs += " -f s16le -ar 48000 -ac 2 -i " + Q(raw);
                     audios++;
                 }

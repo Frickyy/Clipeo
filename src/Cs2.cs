@@ -37,7 +37,7 @@ namespace Clipeo
                 string dir = FindCfgDir();
                 if (dir == null) { Problem = "No encuentro Counter-Strike 2 instalado"; return; }
                 plays.MapsDir = Path.GetFullPath(Path.Combine(dir, @"..\maps"));
-                int port = Listen();
+                int port = Listen(SavedPort(dir));
                 if (port == 0) { Problem = "No hay ningún puerto local libre"; return; }
                 WriteCfg(dir, port);
                 new Thread(Accept) { IsBackground = true, Name = "cs2" }.Start();
@@ -45,11 +45,30 @@ namespace Clipeo
             catch (Exception e) { Problem = e.Message; }
         }
 
-        int Listen()
+        /// <summary>Puerto que ya conoce CS2. Si se cambiara con el juego abierto, dejaria de avisar hasta reiniciarlo.</summary>
+        static int SavedPort(string dir)
         {
-            for (int port = 39170; port < 39180; port++)
+            try
+            {
+                Match m = Regex.Match(File.ReadAllText(Path.Combine(dir, CfgName)), @"127\.0\.0\.1:(\d+)");
+                int port = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                return port >= 39170 && port < 39180 ? port : 0;
+            }
+            catch (Exception) { return 0; }
+        }
+
+        int Listen(int saved)
+        {
+            var ports = new List<int>();
+            // Al reabrir Clipeo, Windows puede tardar un instante en soltar el puerto: se insiste un poco.
+            if (saved != 0) for (int i = 0; i < 6; i++) ports.Add(saved);
+            for (int p = 39170; p < 39180; p++) ports.Add(p);
+            int last = 0;
+            foreach (int port in ports)
                 try
                 {
+                    if (port == last) Thread.Sleep(250);
+                    last = port;
                     var s = new TcpListener(IPAddress.Loopback, port); // solo accesible desde este PC
                     s.ExclusiveAddressUse = true;
                     s.Start();
@@ -249,7 +268,7 @@ namespace Clipeo
                 // Tras ganar o perder la ronda aun se puede matar a alguien: se espera a que empiece la siguiente.
                 if (phase != "over") overSince = 0; else if (overSince == 0) overSince = now;
                 closing = phase == "freezetime" || Json.Str(j, "map", "phase") == "gameover"
-                    || overSince != 0 && now - overSince > 10 * Clock.Second || Json.Int(j, "player", "state", "health") == 0 && !waitBomb || total >= aceSize;
+                    || overSince != 0 && now - overSince > 10 * Clock.Second || Json.Int(j, "player", "state", "health") == 0 && !waitBomb;
                 Flush(now);
             }
         }
@@ -276,6 +295,7 @@ namespace Clipeo
             if (phase != "over" || roundDone || winner == null) return;
             roundDone = true;
             if (!playing || winner != team || !wanted.Contains("clutch") || RoundWon == null) return;
+            if (Json.Str(j, "map", "mode") == "casual") return; // hay hasta 10 vivos y solo se leen numeros del 0 al 5
             var cl = clutch = new Clutch { FirstKill = firstKill, Over = now };
             RoundWon(Math.Max(roundStart, now - keep), diedAt != 0 ? diedAt : now, team == "CT", (rivals, start) =>
             {
@@ -366,13 +386,7 @@ namespace Clipeo
             }
         }
 
-        string Tier(int n)
-        {
-            if (n >= aceSize) return wanted.Contains("ace") ? "Ace" : null;
-            if (n == 4) return wanted.Contains("4k") ? "4K" : null;
-            if (n == 3) return wanted.Contains("3k") ? "3K" : null;
-            return null;
-        }
+        string Tier(int n) { return n >= aceSize ? "Ace" : n == 4 ? "4K" : n == 3 ? "3K" : null; }
 
         List<string> Specials(Kill k)
         {
@@ -394,25 +408,27 @@ namespace Clipeo
         }
 
         /// <summary>
-        /// Un clip por ronda, de la primera kill a la ultima, con todas las jugadas en el nombre. Si hubo clutch, los taps
-        /// y demas kills sueltas van en el suyo; un ace, 4K o 3K conserva ademas su propio clip.
+        /// Un solo clip por ronda, con todas las jugadas en el nombre: de la primera kill a la ultima o, si hubo clutch,
+        /// hasta el final de la ronda. En un clutch se indica siempre el 3K, 4K o ace, que decide la carpeta.
         /// </summary>
         bool Emit(List<Kill> list, int count, Clutch cl)
         {
             var labels = new List<string>();
-            string tier = Tier(count);
-            if (tier != null && list.Count > 0) labels.Add(tier);
+            bool isClutch = cl != null && cl.Rivals > 0;
+            if (isClutch) labels.Add("Clutch 1v" + cl.Rivals);
+            string tier = list.Count > 0 ? Tier(count) : null;
+            if (tier != null && (isClutch || wanted.Contains(tier.ToLowerInvariant()))) labels.Add(tier);
             foreach (var k in list)
                 foreach (string s in Specials(k)) if (!labels.Contains(s)) labels.Add(s);
-            bool isClutch = cl != null && cl.Rivals > 0;
-            if (labels.Count > 0 && (!isClutch || tier != null))
-                Found(string.Join(" + ", labels.ToArray()), list[0].Time - before, list[list.Count - 1].Time + after);
-            if (!isClutch) return labels.Count > 0;
+            if (labels.Count == 0) return false;
 
-            if (tier != null) labels.Clear();
-            labels.Insert(0, "Clutch 1v" + cl.Rivals);
-            long from = cl.FirstKill != 0 ? Math.Min(cl.Start, cl.FirstKill) : cl.Start;
-            long to = list.Count > 0 ? Math.Max(cl.Over, list[list.Count - 1].Time) : cl.Over;
+            long from = long.MaxValue, to = 0;
+            if (list.Count > 0) { from = list[0].Time; to = list[list.Count - 1].Time; }
+            if (isClutch)
+            {
+                from = Math.Min(from, cl.FirstKill != 0 ? Math.Min(cl.Start, cl.FirstKill) : cl.Start);
+                to = Math.Max(to, cl.Over);
+            }
             Found(string.Join(" + ", labels.ToArray()), from - before, to + after);
             return true;
         }
