@@ -211,7 +211,7 @@ namespace Clipeo
         readonly List<Shot> shots = new List<Shot>();
         Dictionary<string, int> ammo = new Dictionary<string, int>();
         int lastKills = -1, lastHeadshots, total, aceSize = 5, grenades;
-        long lastGrenade, lastUpdate, activeSince;
+        long lastGrenade, lastUpdate, activeSince, awaySince;
         string active = "", activeType = "";
         bool closing;
 
@@ -239,7 +239,7 @@ namespace Clipeo
                 // En calentamiento, deathmatch o carrera de armas saldria un clip cada pocos segundos.
                 bool ignore = InWorkshop || mode == "deathmatch" || mode == "gungameprogressive" || mode == "training"
                     || Json.Str(j, "map", "phase") == "warmup";
-                if (mode == null || ignore) { closing = true; lastKills = -1; playing = waitBomb = false; Flush(now); return; }
+                if (mode == null || ignore) { closing = true; lastKills = -1; awaySince = 0; playing = waitBomb = false; Flush(now); return; }
                 aceSize = mode == "scrimcomp2v2" ? 2 : 5;
 
                 // Al morir, el juego pasa a informar del jugador al que se esta mirando: esas kills no son tuyas.
@@ -248,7 +248,10 @@ namespace Clipeo
                 TrackRound(j, phase, isMe, now);
                 if (!isMe)
                 {
-                    closing = !waitBomb; lastKills = -1;
+                    // La cuenta se conserva: al volver a informar de ti, el juego puede traer una kill hecha mientras tanto.
+                    if (phase != "live" && phase != "over") lastKills = -1;
+                    if (awaySince == 0) awaySince = now;
+                    closing = lastKills < 0 || AwayLong(now);
                     Flush(now);
                     return;
                 }
@@ -260,11 +263,13 @@ namespace Clipeo
                 if (lastKills >= 0 && k > lastKills)
                 {
                     int heads = Math.Max(0, hs - lastHeadshots);
-                    for (int i = lastKills; i < k; i++) kills.Add(MakeKill(now, heads-- > 0));
+                    // Si la kill llega tarde no se sabe con que arma fue: cuenta, pero no como cuchillo, Zeus ni one tap.
+                    bool late = awaySince != 0 && now - awaySince > Clock.Second / 2;
+                    for (int i = lastKills; i < k; i++) kills.Add(late ? new Kill { Time = now } : MakeKill(now, heads-- > 0));
                     total = k;
                     if (firstKill == 0) firstKill = now;
                 }
-                lastKills = k; lastHeadshots = hs;
+                lastKills = k; lastHeadshots = hs; awaySince = 0;
                 // Tras ganar o perder la ronda aun se puede matar a alguien: se espera a que empiece la siguiente.
                 if (phase != "over") overSince = 0; else if (overSince == 0) overSince = now;
                 closing = phase == "freezetime" || Json.Str(j, "map", "phase") == "gameover"
@@ -272,6 +277,9 @@ namespace Clipeo
                 Flush(now);
             }
         }
+
+        /// <summary>Una ausencia corta puede ser solo un aviso incompleto: no se cierra la ronda todavia.</summary>
+        bool AwayLong(long now) { return awaySince != 0 && !waitBomb && now - awaySince > 3 * Clock.Second; }
 
         void TrackRound(object j, string phase, bool isMe, long now)
         {
@@ -368,6 +376,7 @@ namespace Clipeo
             lock (sync)
             {
                 if (kills.Count > 0 && Clock.Now - lastUpdate > 40 * Clock.Second) closing = true; // juego cerrado
+                if (AwayLong(Clock.Now)) closing = true;
                 Flush(Clock.Now);
             }
         }
