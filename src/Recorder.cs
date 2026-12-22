@@ -60,6 +60,8 @@ namespace Clipeo
         Process proc;
         readonly object procLock = new object();
         bool wgcOnly;
+        int amd;                  // AMD: 0 = todo en la grafica, 1 = el procesador convierte la imagen, 2 = sin codificador de la grafica
+        bool encoderOk;           // con ese modo ya se ha grabado: los cortes posteriores no son culpa suya
 
         public volatile bool Running;        // esta llegando video
         public volatile string Error;
@@ -126,15 +128,19 @@ namespace Clipeo
                 string err = null;
                 try { err = CaptureOnce(); }
                 catch (Exception e) { err = e.Message; }
+                bool hadVideo = Running;
                 Running = false;
                 if (stop.WaitOne(0)) return;
 
                 // Cortes normales: cambio de modo de pantalla, juego que entra en pantalla completa...
                 if (sw.ElapsedMilliseconds > 5000) fails = 0; else fails++;
+                if (hadVideo && fails == 0) encoderOk = true;
                 if (fails >= 2)
                 {
                     Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
                     wgcOnly = !wgcOnly; // probar el otro metodo de captura
+                    bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
+                    if (!wgcOnly && !encoderOk && !capture) amd = (amd + 1) % 3;
                 }
                 if (stop.WaitOne(Math.Min(10000, 200 + fails * 1000))) return;
             }
@@ -157,8 +163,15 @@ namespace Clipeo
             string enc;
             if (m.Vendor == 0x10DE)
                 enc = cfg.Codec + "_nvenc -preset p4 -tune hq -rc vbr -delay 0";
-            else if (m.Vendor == 0x1002)
+            else if (m.Vendor == 0x1002 && amd < 2)
+            {
+                // El codificador de AMD no admite la imagen BGRA de la pantalla (SubmitInput, error 18): hay que pasarla a NV12.
+                filter += amd == 0
+                    ? ",vpp_amf=format=nv12:color_profile=bt709:in_color_range=full:out_color_range=studio"
+                      + ":in_trc=bt709:out_trc=bt709:in_primaries=bt709:out_primaries=bt709"
+                    : ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=nv12";
                 enc = cfg.Codec + "_amf -usage transcoding -quality balanced -rc vbr_peak";
+            }
             else
             {
                 filter += ",hwdownload,format=bgra,format=yuv420p";
