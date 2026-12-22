@@ -54,6 +54,10 @@ Guarda un clip al decir una frase, igual que con la tecla. Viene apagado: se act
 
 El modelo que compara voces, `voz.onnx`, es ResNet34-LM de [WeSpeaker](https://github.com/wenet-e2e/wespeaker), entrenado con VoxCeleb y convertido por [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Tiene que estar en la misma carpeta que `Clipeo.exe`.
 
+## Donar
+
+Clipeo es gratis. Si te sirve, podés apoyarlo en [Cafecito](https://cafecito.app/Fricky) o [Ko-fi](https://ko-fi.com/Frickyy).
+
 ## Compilar
 
 No hace falta instalar nada, usa el compilador que trae Windows:

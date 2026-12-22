@@ -39,6 +39,7 @@ namespace Clipeo
         readonly Btn onlyMe = new Btn("Solo mi voz"), teach = new Btn("Enseñar");
         readonly Label voiceStatus = new Label();
         readonly HotkeyBox hotkey = new HotkeyBox();
+        readonly ToolTip tips = new ToolTip();
         readonly Timer timer = new Timer { Interval = 500 };
 
         static int S(int v) { return Theme.S(v); }
@@ -70,7 +71,7 @@ namespace Clipeo
 
         protected override void Dispose(bool d)
         {
-            if (d) { timer.Dispose(); app.StateChanged -= RefreshStatus; }
+            if (d) { timer.Dispose(); tips.Dispose(); app.StateChanged -= RefreshStatus; }
             base.Dispose(d);
         }
 
@@ -158,7 +159,11 @@ namespace Clipeo
 
             // ---- Pie ----
             note.BackColor = Theme.Back;
-            Put(this, note, 18, 736, 600, 36);
+            Put(this, note, 18, 736, 366, 36);
+            var donate = new Label { Text = "Donar", ForeColor = Theme.Dim, BackColor = Theme.Back, TextAlign = ContentAlignment.MiddleRight };
+            Put(this, donate, 384, 736, 56, 36);
+            Donate("Cafecito", "https://cafecito.app/Fricky", 446, 94);
+            Donate("Ko-fi", "https://ko-fi.com/Frickyy", 546, 72);
             apply.BackColor = Theme.Back;
             Put(this, apply, 634, 736, 170, 36);
 
@@ -218,6 +223,18 @@ namespace Clipeo
                     if (d.ShowDialog(this) == DialogResult.OK) { cfg.Folder = d.SelectedPath; folder.Text = cfg.Folder; Edited(); }
             };
             open.Click += delegate { app.OpenFolder(); };
+        }
+
+        void Donate(string name, string url, int x, int w)
+        {
+            var b = new Btn(name) { BackColor = Theme.Back, AccessibleName = "Donar con " + name };
+            Put(this, b, x, 736, w, 36);
+            tips.SetToolTip(b, "Apoyar Clipeo: abre " + url.Substring(8) + " en el navegador");
+            b.Click += delegate
+            {
+                try { using (System.Diagnostics.Process.Start(url)) { } }
+                catch (Exception) { note.ForeColor = Theme.Accent; note.Text = "No pude abrir " + url.Substring(8); }
+            };
         }
 
         static void FillDevices(Drop d, bool outputs, string current)
