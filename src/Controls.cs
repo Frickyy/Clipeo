@@ -164,8 +164,8 @@ namespace Clipeo
         {
             float y = Height / 2f, w = Width - 2 * Pad, x = Pad + w * Position, t = Theme.S(4), r = Theme.S(8);
             Theme.Fill(e.Graphics, new RectangleF(Pad, y - t / 2, w, t), t / 2, Theme.FieldHot);
-            if (x > Pad + t) Theme.Fill(e.Graphics, new RectangleF(Pad, y - t / 2, x - Pad, t), t / 2, Theme.Accent);
-            using (var b = new SolidBrush(Hot ? Theme.AccentHot : Theme.Accent)) e.Graphics.FillEllipse(b, x - r, y - r, 2 * r, 2 * r);
+            if (x > Pad + t) Theme.Fill(e.Graphics, new RectangleF(Pad, y - t / 2, x - Pad, t), t / 2, Enabled ? Theme.Accent : Theme.Dim);
+            using (var b = new SolidBrush(!Enabled ? Theme.Dim : Hot ? Theme.AccentHot : Theme.Accent)) e.Graphics.FillEllipse(b, x - r, y - r, 2 * r, 2 * r);
             if (Focused) using (var pen = new Pen(Theme.Text, 1.5f)) e.Graphics.DrawEllipse(pen, x - r, y - r, 2 * r, 2 * r);
         }
     }

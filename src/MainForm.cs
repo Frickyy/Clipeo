@@ -19,12 +19,15 @@ namespace Clipeo
         readonly NumBox secBox = new NumBox(Config.MinSeconds, Config.MaxSeconds, "s");
         readonly Slider rateSlider = new Slider(new[] { 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150 });
         readonly NumBox rateBox = new NumBox(Config.MinMbps, Config.MaxMbps, "Mbps");
+        static readonly int[] VolumeSteps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200 };
+        readonly Slider pcSlider = new Slider(VolumeSteps) { AccessibleName = "Volumen del PC" }, micSlider = new Slider(VolumeSteps) { AccessibleName = "Volumen del micrófono" };
+        readonly NumBox pcVolume = new NumBox(0, Config.MaxVolume, "%"), micVolume = new NumBox(0, Config.MaxVolume, "%");
         readonly Btn[] presets = { new Btn("Baja"), new Btn("Media"), new Btn("Alta"), new Btn("Ultra") };
         static readonly int[,] PresetValues = { { 720, 30, 5 }, { 1080, 60, 12 }, { 0, 60, 25 }, { 0, 60, 50 } }; // altura, fps, Mbps
         readonly Drop res = new Drop(), fps = new Drop(), codec = new Drop(), aac = new Drop(), monitor = new Drop(),
             pcDevice = new Drop(), micDevice = new Drop();
         readonly Toggle pcAudio = new Toggle("") { AccessibleName = "Audio del PC" }, mic = new Toggle("") { AccessibleName = "Micrófono" }, cursor = new Toggle("Mostrar el cursor"),
-            games = new Toggle("Grabar solo mientras estoy en un juego"), sound = new Toggle("Sonido al guardar un clip"),
+            games = new Toggle("Solo en juegos"), sound = new Toggle("Sonido al guardar"),
             auto = new Toggle("Iniciar con Windows");
         readonly Toggle autoClip = new Toggle("") { AccessibleName = "Clips automáticos en Counter-Strike 2" };
         readonly Btn[] plays = { new Btn("Ace"), new Btn("4K"), new Btn("3K"), new Btn("Clutch"), new Btn("One tap"), new Btn("Cuchillo"), new Btn("Zeus") };
@@ -115,21 +118,23 @@ namespace Clipeo
 
             // ---- Captura ----
             var cap = new Card("Qué se graba");
-            Put(this, cap, 416, 112, 388, 212);
+            Put(this, cap, 416, 112, 388, 246);
             Lbl(cap, "Monitor", 14, 38, 90); Put(cap, monitor, 120, 38, 254, 30);
             Lbl(cap, "Audio del PC", 14, 74, 100); Put(cap, pcDevice, 120, 74, 206, 30); Put(cap, pcAudio, 332, 74, 42, 30);
-            Lbl(cap, "Micrófono", 14, 110, 100); Put(cap, micDevice, 120, 110, 206, 30); Put(cap, mic, 332, 110, 42, 30);
-            Put(cap, cursor, 14, 144, 360, 30);
-            Put(cap, games, 14, 174, 360, 30);
+            Lbl(cap, "Volumen", 14, 106, 100); Put(cap, pcSlider, 112, 106, 180, 30); Put(cap, pcVolume, 304, 106, 70, 28);
+            Lbl(cap, "Micrófono", 14, 142, 100); Put(cap, micDevice, 120, 142, 206, 30); Put(cap, mic, 332, 142, 42, 30);
+            Lbl(cap, "Volumen", 14, 174, 100); Put(cap, micSlider, 112, 174, 180, 30); Put(cap, micVolume, 304, 174, 70, 28);
+            Put(cap, cursor, 14, 208, 170, 30);
+            Put(cap, games, 204, 208, 170, 30);
 
             // ---- General ----
             var gen = new Card("General");
-            Put(this, gen, 416, 336, 388, 184);
+            Put(this, gen, 416, 370, 388, 150);
             var change = new Btn("Cambiar"); var open = new Btn("Abrir");
             Lbl(gen, "Atajo", 14, 38, 90); Put(gen, hotkey, 120, 38, 254, 30);
             Put(gen, folder, 11, 74, 198, 30); Put(gen, change, 216, 74, 82, 30); Put(gen, open, 304, 74, 70, 30);
-            Put(gen, sound, 14, 110, 360, 30);
-            Put(gen, auto, 14, 142, 360, 30);
+            Put(gen, sound, 14, 110, 172, 30);
+            Put(gen, auto, 202, 110, 172, 30);
 
             // ---- Jugadas de CS2 ----
             var cs = new Card("Clips automáticos en Counter-Strike 2");
@@ -181,6 +186,10 @@ namespace Clipeo
             secBox.Changed += delegate { secSlider.Value = secBox.Value; Edited(); };
             rateSlider.Changed += delegate { rateBox.Value = rateSlider.Value; Edited(); };
             rateBox.Changed += delegate { rateSlider.Value = rateBox.Value; Edited(); };
+            pcSlider.Changed += delegate { pcVolume.Value = pcSlider.Value; Edited(); };
+            pcVolume.Changed += delegate { pcSlider.Value = pcVolume.Value; Edited(); };
+            micSlider.Changed += delegate { micVolume.Value = micSlider.Value; Edited(); };
+            micVolume.Changed += delegate { micSlider.Value = micVolume.Value; Edited(); };
             foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, before, after, voice })
                 w.Changed += delegate { Edited(); };
             for (int i = 0; i < 4; i++)
@@ -226,6 +235,7 @@ namespace Clipeo
             rateBox.Value = rateSlider.Value = cfg.Mbps;
             res.Value = cfg.Height; fps.Value = cfg.Fps; codec.Value = cfg.Codec; aac.Value = cfg.AudioKbps; monitor.Value = cfg.Monitor;
             pcDevice.Value = cfg.PcDevice; micDevice.Value = cfg.MicDevice;
+            pcVolume.Value = pcSlider.Value = cfg.PcVolume; micVolume.Value = micSlider.Value = cfg.MicVolume;
             pcAudio.On = cfg.PcAudio; mic.On = cfg.Mic; cursor.On = cfg.Cursor; games.On = cfg.GameOnly; sound.On = cfg.Sound;
             auto.On = Config.AutoStart;
             autoClip.On = cfg.AutoClip; before.Value = cfg.Before; after.Value = cfg.After;
@@ -247,6 +257,8 @@ namespace Clipeo
             cfg.AudioKbps = (int)aac.Value; cfg.Monitor = (string)monitor.Value;
             cfg.PcDevice = (string)pcDevice.Value; cfg.MicDevice = (string)micDevice.Value;
             cfg.PcAudio = pcAudio.On; cfg.Mic = mic.On; cfg.Cursor = cursor.On; cfg.GameOnly = games.On; cfg.Sound = sound.On;
+            cfg.PcVolume = pcVolume.Value; cfg.MicVolume = micVolume.Value;
+            pcSlider.Enabled = pcVolume.Enabled = cfg.PcAudio; micSlider.Enabled = micVolume.Enabled = cfg.Mic;
             cfg.Hotkey = hotkey.Key;
             cfg.AutoClip = autoClip.On; cfg.Before = before.Value; cfg.After = after.Value;
             var on = new System.Collections.Generic.List<string>();
@@ -285,7 +297,7 @@ namespace Clipeo
 
         void Apply()
         {
-            secBox.Commit(); rateBox.Commit(); before.Commit(); after.Commit();
+            secBox.Commit(); rateBox.Commit(); pcVolume.Commit(); micVolume.Commit(); before.Commit(); after.Commit();
             string err = app.Apply(cfg.Clone(), auto.On);
             apply.Enabled = err != null;
             note.ForeColor = err != null ? Theme.Accent : Theme.Dim;

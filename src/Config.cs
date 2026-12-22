@@ -9,7 +9,7 @@ namespace Clipeo
 {
     class Config
     {
-        public const int MinSeconds = 5, MaxSeconds = 1800, MinMbps = 1, MaxMbps = 150;
+        public const int MinSeconds = 5, MaxSeconds = 1800, MinMbps = 1, MaxMbps = 150, MaxVolume = 200;
 
         public int Seconds = 60;
         public int Height = 0;            // 0 = nativa
@@ -20,6 +20,7 @@ namespace Clipeo
         public string Monitor = "";       // "" = principal
         public bool PcAudio = true;
         public bool Mic = false;
+        public int PcVolume = 100, MicVolume = 100;  // % en los clips; no toca el volumen de Windows
         public string PcDevice = "", MicDevice = ""; // id de Windows; "" = predeterminado
         public bool Cursor = true;
         public bool GameOnly = false;
@@ -68,6 +69,8 @@ namespace Clipeo
                     case "monitor": c.Monitor = v; break;
                     case "audio_pc": c.PcAudio = n == 1; break;
                     case "microfono": c.Mic = n == 1; break;
+                    case "volumen_pc": c.PcVolume = Clamp(n, 0, MaxVolume); break;
+                    case "volumen_microfono": c.MicVolume = Clamp(n, 0, MaxVolume); break;
                     case "dispositivo_pc": c.PcDevice = v; break;
                     case "dispositivo_microfono": c.MicDevice = v; break;
                     case "cursor": c.Cursor = n == 1; break;
@@ -100,6 +103,8 @@ namespace Clipeo
             l.Add("monitor=" + Monitor);
             l.Add("audio_pc=" + (PcAudio ? 1 : 0));
             l.Add("microfono=" + (Mic ? 1 : 0));
+            l.Add("volumen_pc=" + PcVolume);
+            l.Add("volumen_microfono=" + MicVolume);
             l.Add("dispositivo_pc=" + PcDevice);
             l.Add("dispositivo_microfono=" + MicDevice);
             l.Add("cursor=" + (Cursor ? 1 : 0));

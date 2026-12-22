@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clipeo")]
 [assembly: System.Reflection.AssemblyProduct("Clipeo")]
-[assembly: System.Reflection.AssemblyVersion("1.6.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
 
 namespace Clipeo
 {
@@ -370,7 +370,7 @@ namespace Clipeo
                 string file = null, err = null;
                 int held = 1;
                 Action copied = delegate { if (Interlocked.Exchange(ref held, 0) == 1) Interlocked.Decrement(ref uncopied); };
-                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c.AudioKbps, copied); }
+                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c, copied); }
                 catch (Exception e) { err = e.Message; }
                 copied();
                 Interlocked.Decrement(ref storing);

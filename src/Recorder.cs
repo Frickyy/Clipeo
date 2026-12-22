@@ -266,7 +266,7 @@ namespace Clipeo
         readonly object saveLock = new object();
 
         /// <summary>Guarda el tramo [from, end]. Devuelve la ruta del .mp4.</summary>
-        public string SaveClip(long from, long end, string label, string folder, int audioKbps, Action copied = null)
+        public string SaveClip(long from, long end, string label, string folder, Config c, Action copied = null)
         {
             Thread.Sleep(300); // dejar que lleguen los fotogramas y el audio del instante de la pulsacion
             string tmp = Path.Combine(Path.GetTempPath(), "clipeo-" + Guid.NewGuid().ToString("N"));
@@ -304,17 +304,26 @@ namespace Clipeo
 
                 string inputs = " -f concat -safe 0 -i " + Q(listPath), maps = " -map 0:v";
                 int audios = 0;
+                bool louder = false;
+                string filter = "", mixed = "";
                 foreach (var a in sound)
                 {
+                    int volume = a.Key == pc ? c.PcVolume : c.MicVolume; // se aplica al guardar: vale tambien para lo ya grabado
+                    louder |= volume > 100;
                     string raw = Path.Combine(tmp, "a" + audios + ".raw");
                     AudioCapture.WriteRange(a.Value, raw, start, end);
                     inputs += " -f s16le -ar 48000 -ac 2 -i " + Q(raw);
                     audios++;
+                    filter += "[" + audios + ":a]volume=" + (volume / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "[v" + audios + "];";
+                    mixed += "[v" + audios + "]";
                 }
-                if (audios == 1) maps += " -map 1:a";
-                if (audios == 2) maps = " -filter_complex \"[1:a][2:a]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97:level=0[a]\""
-                    + maps + " -map \"[a]\"";
-                if (audios > 0) maps += " -c:a aac -b:a " + audioKbps + "k";
+                if (audios > 0)
+                {
+                    // El limitador evita que la suma, o un volumen por encima de 100, sature.
+                    filter += mixed + (audios == 2 ? "amix=inputs=2:duration=longest:normalize=0," : "")
+                        + (audios == 2 || louder ? "alimiter=limit=0.97:level=0" : "anull") + "[a]";
+                    maps = " -filter_complex \"" + filter + "\"" + maps + " -map \"[a]\" -c:a aac -b:a " + c.AudioKbps + "k";
+                }
 
                 string name = label + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"), output = Path.Combine(folder, name + ".mp4");
                 for (int k = 2; File.Exists(output); k++) output = Path.Combine(folder, name + " (" + k + ").mp4");

@@ -22,7 +22,7 @@ Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si 
 Podés configurar:
 
 - los segundos hacia atrás, la resolución, los FPS, los Mbps y el códec;
-- la salida de audio y el micrófono;
+- la salida de audio y el micrófono, cada uno con su volumen en los clips (de 0 a 200 %, sin cambiar el de Windows);
 - el atajo, la carpeta de los clips y el inicio con Windows.
 
 Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264** si querés que se vean en cualquier PC: HEVC puede pedir una extensión paga.
