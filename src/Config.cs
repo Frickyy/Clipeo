@@ -27,6 +27,9 @@ namespace Clipeo
         public bool AutoClip = true;      // jugadas de CS2
         public string Plays = "ace,4k,3k,clutch,onetap,cuchillo,zeus";
         public int Before = 7, After = 3; // margen de las jugadas, en segundos
+        public bool Voice = false;        // clip al decir una frase
+        public bool OnlyMe = false;       // solo con la voz de huella.txt
+        public string Phrases = "that,eso,clip,clipeo,saca";
         public string Token = Guid.NewGuid().ToString("N");
         public Keys Hotkey = Keys.F8;
         public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipeo");
@@ -74,6 +77,9 @@ namespace Clipeo
                     case "cs2_jugadas": c.Plays = v; break;
                     case "cs2_antes": c.Before = Clamp(n, 0, 30); break;
                     case "cs2_despues": c.After = Clamp(n, 0, 30); break;
+                    case "voz": c.Voice = n == 1; break;
+                    case "voz_propia": c.OnlyMe = n == 1; break;
+                    case "voz_frases": c.Phrases = v; break;
                     case "cs2_clave": if (v.Length > 0) c.Token = v; break;
                     case "atajo": if (n != 0) c.Hotkey = (Keys)n; break;
                     case "carpeta": if (v.Length > 0) c.Folder = v; break;
@@ -103,6 +109,9 @@ namespace Clipeo
             l.Add("cs2_jugadas=" + Plays);
             l.Add("cs2_antes=" + Before);
             l.Add("cs2_despues=" + After);
+            l.Add("voz=" + (Voice ? 1 : 0));
+            l.Add("voz_propia=" + (OnlyMe ? 1 : 0));
+            l.Add("voz_frases=" + Phrases);
             l.Add("cs2_clave=" + Token);
             l.Add("atajo=" + (int)Hotkey);
             l.Add("carpeta=" + Folder);

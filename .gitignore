@@ -1,5 +1,7 @@
 # Ajustes personales: contienen la clave local de CS2
 clipeo.ini
+# Huella de la voz del usuario: dato personal
+huella.txt
 # Se publican en Releases
 *.exe
 *.exe.config

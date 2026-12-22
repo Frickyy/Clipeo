@@ -23,8 +23,11 @@ if (-not (Test-Path $ico)) {
 }
 
 $exe = Join-Path $PSScriptRoot 'Clipeo.exe'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
-    "/out:$exe" "/win32icon:$ico" "/win32manifest:$src\app.manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll "$src\*.cs"
+$net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $meta = "$env:WINDIR\System32\WinMetadata"
+& "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
+    "/out:$exe" "/win32icon:$ico" "/win32manifest:$src\app.manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    "/r:$net\WPF\System.Speech.dll" "/r:$net\System.Runtime.dll" "/r:$net\System.Runtime.InteropServices.WindowsRuntime.dll" `
+    "/r:$net\System.Runtime.WindowsRuntime.dll" "/r:$meta\Windows.AI.winmd" "/r:$meta\Windows.Foundation.winmd" "/r:$meta\Windows.Storage.winmd" "$src\*.cs"
 if ($LASTEXITCODE) { throw 'La compilacion ha fallado' }
 Copy-Item "$src\app.config" "$exe.config" -Force
 Write-Output "Listo: $exe"

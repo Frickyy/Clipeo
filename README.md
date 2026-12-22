@@ -40,6 +40,20 @@ Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, ca
 - No hace clips automáticos en calentamiento, deathmatch, carrera de armas ni mapas del workshop.
 - Con CS2 abierto guarda unos 180 segundos en memoria para que entren rondas enteras. A 30 Mbps usa alrededor de 1,5 GB de RAM; con menos Mbps, menos.
 
+## Clips por voz
+
+Guarda un clip al decir una frase, igual que con la tecla. Viene apagado: se activa en la ventana, y ahí elegís con cuáles funciona: «Clip that», «Clipeá eso», «Clip», «Clipeo» o «Sacá clip».
+
+- Usa el micrófono elegido en Clipeo, aunque no lo grabes en los clips, y solo escucha mientras está grabando.
+- Decí la frase sola, con una pausa antes y después. Dentro de una oración no cuenta.
+- «Clip» es la más fácil de confundir con otras palabras, como «click». Si guarda clips de más, apagala.
+- **Solo mi voz** ignora a los demás. La primera vez pide decir cada frase tres veces; con **Enseñar** se repite, por ejemplo si cambiás de micrófono.
+- No es infalible: con mucho ruido puede no reconocerte, y una voz muy parecida puede pasar. No lo uses como medida de seguridad.
+- La huella de tu voz queda en `huella.txt`, junto al programa. Son números, no grabaciones. No la compartas; para borrarla, borrá ese archivo.
+- Usa el reconocimiento de voz en español de Windows. Funciona sin internet y no guarda lo que escucha.
+
+El modelo que compara voces, `voz.onnx`, es ResNet34-LM de [WeSpeaker](https://github.com/wenet-e2e/wespeaker), entrenado con VoxCeleb y convertido por [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Tiene que estar en la misma carpeta que `Clipeo.exe`.
+
 ## Compilar
 
 No hace falta instalar nada, usa el compilador que trae Windows:

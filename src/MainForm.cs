@@ -31,6 +31,10 @@ namespace Clipeo
         static readonly string[] PlayKeys = { "ace", "4k", "3k", "clutch", "onetap", "cuchillo", "zeus" };
         readonly NumBox before = new NumBox(0, 30, "s antes"), after = new NumBox(0, 30, "s después");
         readonly Label cs2Status = new Label();
+        readonly Toggle voice = new Toggle("") { AccessibleName = "Clips por voz" };
+        readonly Btn[] phrases = Array.ConvertAll(VoiceListener.Names, n => new Btn("«" + n + "»"));
+        readonly Btn onlyMe = new Btn("Solo mi voz"), teach = new Btn("Enseñar");
+        readonly Label voiceStatus = new Label();
         readonly HotkeyBox hotkey = new HotkeyBox();
         readonly Timer timer = new Timer { Interval = 500 };
 
@@ -45,7 +49,7 @@ namespace Clipeo
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(820), S(696));
+            ClientSize = new Size(S(820), S(786));
             Build();
             LoadConfig();
             timer.Tick += delegate { RefreshStatus(); };
@@ -75,7 +79,7 @@ namespace Clipeo
 
         void Build()
         {
-            foreach (var l in new[] { status, buffer, estimate, folder, note, secText, cs2Status })
+            foreach (var l in new[] { status, buffer, estimate, folder, note, secText, cs2Status, voiceStatus })
             {
                 l.BackColor = Theme.Card; l.ForeColor = Theme.Dim; l.AutoEllipsis = true; l.UseMnemonic = false;
                 l.TextAlign = ContentAlignment.MiddleLeft;
@@ -129,19 +133,29 @@ namespace Clipeo
 
             // ---- Jugadas de CS2 ----
             var cs = new Card("Clips automáticos en Counter-Strike 2");
-            Put(this, cs, 16, 532, 788, 100);
+            Put(this, cs, 16, 532, 788, 90);
             cs2Status.TextAlign = ContentAlignment.MiddleRight;
             Put(cs, cs2Status, 330, 8, 396, 26);
             Put(cs, autoClip, 732, 6, 42, 30);
-            for (int i = 0; i < plays.Length; i++) Put(cs, plays[i], 14 + i * 78, 50, 73, 32);
-            Put(cs, before, 566, 51, 98, 30);
-            Put(cs, after, 672, 51, 102, 30);
+            for (int i = 0; i < plays.Length; i++) Put(cs, plays[i], 14 + i * 78, 45, 73, 32);
+            Put(cs, before, 566, 46, 98, 30);
+            Put(cs, after, 672, 46, 102, 30);
+
+            // ---- Voz ----
+            var vo = new Card("Guardar un clip al decir una frase");
+            Put(this, vo, 16, 634, 788, 90);
+            voiceStatus.TextAlign = ContentAlignment.MiddleRight;
+            Put(vo, voiceStatus, 330, 8, 396, 26);
+            Put(vo, voice, 732, 6, 42, 30);
+            for (int i = 0; i < phrases.Length; i++) Put(vo, phrases[i], 14 + i * 111, 45, 106, 32);
+            Put(vo, onlyMe, 582, 45, 104, 32);
+            Put(vo, teach, 692, 45, 82, 32);
 
             // ---- Pie ----
             note.BackColor = Theme.Back;
-            Put(this, note, 18, 644, 600, 36);
+            Put(this, note, 18, 736, 600, 36);
             apply.BackColor = Theme.Back;
-            Put(this, apply, 634, 644, 170, 36);
+            Put(this, apply, 634, 736, 170, 36);
 
             // ---- Opciones ----
             foreach (int f in new[] { 30, 60, 90, 120, 144 }) fps.Add(f + " fps", f);
@@ -167,7 +181,7 @@ namespace Clipeo
             secBox.Changed += delegate { secSlider.Value = secBox.Value; Edited(); };
             rateSlider.Changed += delegate { rateBox.Value = rateSlider.Value; Edited(); };
             rateBox.Changed += delegate { rateSlider.Value = rateBox.Value; Edited(); };
-            foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, before, after })
+            foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, before, after, voice })
                 w.Changed += delegate { Edited(); };
             for (int i = 0; i < 4; i++)
             {
@@ -179,7 +193,15 @@ namespace Clipeo
                     Edited();
                 };
             }
+            foreach (var p in phrases) { var b = p; b.Click += delegate { b.Selected = !b.Selected; Edited(); }; }
             foreach (var p in plays) { var b = p; b.Click += delegate { b.Selected = !b.Selected; Edited(); }; }
+            onlyMe.Click += delegate
+            {
+                if (!onlyMe.Selected && !VoiceProfile.Exists && !Teach()) return; // sin huella no hay con que comparar
+                onlyMe.Selected = !onlyMe.Selected;
+                Edited();
+            };
+            teach.Click += delegate { Teach(); };
             hotkey.Listening += app.SuspendHotkey;
             change.Click += delegate
             {
@@ -208,6 +230,8 @@ namespace Clipeo
             auto.On = Config.AutoStart;
             autoClip.On = cfg.AutoClip; before.Value = cfg.Before; after.Value = cfg.After;
             for (int i = 0; i < plays.Length; i++) plays[i].Selected = Array.IndexOf(cfg.Plays.Split(','), PlayKeys[i]) >= 0;
+            voice.On = cfg.Voice; onlyMe.Selected = cfg.OnlyMe;
+            for (int i = 0; i < phrases.Length; i++) phrases[i].Selected = Array.IndexOf(cfg.Phrases.Split(','), VoiceListener.Keys[i]) >= 0;
             hotkey.Key = cfg.Hotkey;
             folder.Text = cfg.Folder;
             loading = false;
@@ -228,6 +252,11 @@ namespace Clipeo
             var on = new System.Collections.Generic.List<string>();
             for (int i = 0; i < plays.Length; i++) { if (plays[i].Selected) on.Add(PlayKeys[i]); plays[i].Enabled = cfg.AutoClip; }
             cfg.Plays = string.Join(",", on.ToArray());
+            cfg.Voice = voice.On; cfg.OnlyMe = onlyMe.Selected;
+            onlyMe.Enabled = teach.Enabled = cfg.Voice;
+            on.Clear();
+            for (int i = 0; i < phrases.Length; i++) { if (phrases[i].Selected) on.Add(VoiceListener.Keys[i]); phrases[i].Enabled = cfg.Voice; }
+            cfg.Phrases = string.Join(",", on.ToArray());
 
             for (int i = 0; i < 4; i++)
                 presets[i].Selected = PresetValues[i, 0] == cfg.Height && PresetValues[i, 1] == cfg.Fps && PresetValues[i, 2] == cfg.Mbps;
@@ -246,6 +275,13 @@ namespace Clipeo
         double Ram(int seconds, int tracks) { return cfg.Mbps * 1.04 * (seconds + 3) / 8 + tracks * 0.192 * (seconds + 5); }
 
         static string SizeText(double mb) { return mb < 1000 ? Math.Round(mb) + " MB" : (mb / 1000).ToString("0.0") + " GB"; }
+
+        bool Teach()
+        {
+            app.Teaching(true);
+            try { using (var f = new VoiceForm(cfg.MicDevice, Icon)) return f.ShowDialog(this) == DialogResult.OK; }
+            finally { app.Teaching(false); }
+        }
 
         void Apply()
         {
@@ -266,6 +302,7 @@ namespace Clipeo
             status.ForeColor = app.HasError ? Theme.Accent : app.CanSave ? Theme.Ok : Theme.Dim;
             buffer.Text = app.BufferText;
             cs2Status.Text = app.Cs2Status;
+            voiceStatus.Text = app.VoiceStatus;
         }
     }
 }

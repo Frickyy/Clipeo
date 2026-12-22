@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clipeo")]
 [assembly: System.Reflection.AssemblyProduct("Clipeo")]
-[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 
 namespace Clipeo
 {
@@ -74,6 +74,11 @@ namespace Clipeo
         readonly Cs2Plays plays = new Cs2Plays();
         Cs2Listener cs2;
         bool cfgWritten;
+        VoiceListener voice;
+        VoiceProfile myVoice;
+        bool teaching;
+        string voiceNote; // por que no se guardo la ultima frase oida
+        DateTime voiceNoteAt;
 
         public App()
         {
@@ -147,6 +152,7 @@ namespace Clipeo
             bool want = !Paused && !locked && (!Config.GameOnly || gameActive);
             if (want && rec == null) { rec = new Recorder(Config); rec.SetSeconds(KeepSeconds); rec.Start(); }
             else if (!want) StopRecorder();
+            UpdateVoice();
             tray.Icon = rec != null ? iconOn : iconOff;
             tray.Text = "Clipeo · " + (rec != null ? "grabando" : Paused ? "en pausa" : "en espera");
             if (StateChanged != null) StateChanged();
@@ -169,6 +175,67 @@ namespace Clipeo
         public static int RoundSeconds(Config c) { return Math.Max(c.Seconds, 166 + c.Before + c.After); }
 
         int KeepSeconds { get { return cs2 != null && cs2.Connected ? RoundSeconds(Config) : Config.Seconds; } }
+
+        /// <summary>Solo se escucha mientras se graba: sin bufer no habria nada que guardar.</summary>
+        void UpdateVoice()
+        {
+            bool want = rec != null && Config.Voice && Config.Phrases != "" && !teaching;
+            if (voice != null && (!want || voice.Phrases != Config.Phrases))
+            {
+                if (rec != null) rec.Listen(null);
+                voice.Dispose();
+                voice = null;
+            }
+            if (!want) return;
+            if (voice == null) { myVoice = VoiceProfile.Load(); voice = new VoiceListener(Config.Phrases, OnPhrase); }
+            rec.Listen(voice.Feed);
+        }
+
+        /// <summary>Llega desde el hilo de la voz. Ante la duda no se guarda nada.</summary>
+        void OnPhrase(string key, short[] pcm)
+        {
+            string note = null;
+            if (Config.OnlyMe)
+                try
+                {
+                    var mine = myVoice;
+                    float score = 0;
+                    float[] print = null;
+                    // El modelo se carga solo al oir una frase: tarda poco y asi no ocupa RAM mientras tanto.
+                    if (mine != null) using (var m = new SpeakerModel(SpeakerModel.FilePath)) print = m.Embed(pcm);
+                    if (print == null || !mine.Matches(key, print, out score))
+                        note = "Oí «" + VoiceListener.NameOf(key) + "», pero no parece tu voz (" + Math.Round(Math.Max(0, score) * 100) + " %)";
+                }
+                catch (Exception e) { note = "No pude comprobar la voz: " + e.Message; }
+            Post(delegate
+            {
+                voiceNote = note; voiceNoteAt = DateTime.UtcNow;
+                if (note == null) SaveClip();
+            });
+        }
+
+        /// <summary>Mientras se ensena la voz, las frases no guardan clips.</summary>
+        public void Teaching(bool on)
+        {
+            teaching = on;
+            if (!on) myVoice = VoiceProfile.Load();
+            UpdateVoice();
+        }
+
+        public string VoiceStatus
+        {
+            get
+            {
+                if (!Config.Voice) return "Desactivado";
+                if (Config.Phrases == "") return "Elige al menos una frase";
+                if (voice == null) return "En espera: no se está grabando";
+                if (voice.Problem != null) return voice.Problem;
+                if (Config.OnlyMe && !File.Exists(SpeakerModel.FilePath)) return "Falta el archivo voz.onnx junto a Clipeo.exe";
+                if (Config.OnlyMe && myVoice == null) return "Falta enseñarle tu voz";
+                if (voiceNote != null && (DateTime.UtcNow - voiceNoteAt).TotalSeconds < 15) return voiceNote;
+                return voice.Ready ? Config.OnlyMe ? "Escuchando solo tu voz" : "Escuchando el micrófono elegido" : "Iniciando…";
+            }
+        }
 
         void StartCs2()
         {
@@ -400,6 +467,7 @@ namespace Clipeo
             if (cs2 != null) cs2.Dispose();
             Native.UnregisterHotKey(Handle, 1);
             tray.Visible = false;
+            if (voice != null) voice.Dispose();
             StopRecorder();
             // Cerrar a mitad de un guardado dejaria un .mp4 roto.
             for (int i = 0; i < 600 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);

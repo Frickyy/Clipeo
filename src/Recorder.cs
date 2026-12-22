@@ -54,6 +54,7 @@ namespace Clipeo
         readonly Config cfg;
         readonly VideoBuffer video = new VideoBuffer();
         readonly AudioCapture pc, mic;
+        AudioCapture ear; // microfono abierto solo para la voz, cuando no se graba
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         Thread thread;
         Process proc;
@@ -89,9 +90,20 @@ namespace Clipeo
             thread.Start();
         }
 
+        /// <summary>Pasa a "heard" lo que oye el microfono elegido, se grabe o no. Con null deja de escuchar.</summary>
+        public void Listen(Action<byte[], int> heard)
+        {
+            if (mic != null) { mic.Heard = heard; return; }
+            if (heard == null) { if (ear != null) { ear.Heard = null; ear.Stop(); ear = null; } return; }
+            if (ear != null) { ear.Heard = heard; return; }
+            ear = new AudioCapture(false, cfg.MicDevice) { Keep = false, Heard = heard };
+            ear.Start();
+        }
+
         public void Stop()
         {
             stop.Set();
+            Listen(null);
             Kill();
             if (thread != null) thread.Join(3000);
             if (pc != null) pc.Stop();

@@ -18,7 +18,7 @@ namespace Clipeo
         {
             "chrome", "brave", "firefox", "msedge", "opera", "vivaldi", "zen", "arc", "explorer", "discord", "spotify", "vlc", "mpv",
             "mpc-hc", "mpc-hc64", "mpc-be64", "potplayermini64", "wmplayer", "microsoft.media.player", "photos", "applicationframehost",
-            "obs64", "medal", "medalencoder", "clipeo", "ffplay", "steam", "steamwebhelper", "epicgameslauncher", "eadesktop",
+            "obs64", "medal", "medalencoder", "clipeo", "vistazo", "reproductor", "ffplay", "steam", "steamwebhelper", "epicgameslauncher", "eadesktop",
             "upc", "ubisoftconnect", "battle.net", "riotclientservices", "riotclientux", "galaxyclient", "xboxpcapp", "gamebar",
             "nvidia overlay", "nvidia app", "powerpnt", "winword", "excel", "acrobat", "code", "devenv", "claude", "windowsterminal",
             "mstsc", "parsec", "anydesk", "teamviewer", "lockapp", "searchhost", "startmenuexperiencehost", "shellexperiencehost",

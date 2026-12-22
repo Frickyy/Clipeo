@@ -25,6 +25,8 @@ namespace Clipeo
         long bytes;
 
         public int KeepSeconds = 60;
+        public bool Keep = true;                 // false: solo para escuchar, no se guarda nada
+        public volatile Action<byte[], int> Heard; // recibe todo lo capturado; null en los tramos de silencio
         public long Bytes { get { return bytes; } }
 
         public AudioCapture(bool loopback, string device) { this.loopback = loopback; this.device = device; }
@@ -122,13 +124,19 @@ namespace Clipeo
                         Check(cap.GetBuffer(out data, out frames, out fl, out pos, out qpc));
                         int n = (int)frames * Frame;
                         long t = (fl & 4) != 0 || qpc == 0 ? Clock.Now - frames * Clock.Second / Rate : (long)qpc;
-                        if ((fl & 2) == 0 && n > 0)
+                        bool sound = (fl & 2) == 0 && n > 0;
+                        if (sound)
+                        {
+                            if (tmp.Length < n) tmp = new byte[n];
+                            Marshal.Copy(data, tmp, 0, n);
+                        }
+                        var heard = Heard;
+                        if (heard != null && n > 0) heard(sound ? tmp : null, n);
+                        if (sound && Keep)
                         {
                             long expected = accTime + acc.Length / Frame * Clock.Second / Rate;
                             if (acc.Length > 0 && Math.Abs(t - expected) > Clock.Second / 100) Flush(acc, accTime);
                             if (acc.Length == 0) accTime = t;
-                            if (tmp.Length < n) tmp = new byte[n];
-                            Marshal.Copy(data, tmp, 0, n);
                             acc.Write(tmp, 0, n);
                         }
                         Check(cap.ReleaseBuffer(frames));
