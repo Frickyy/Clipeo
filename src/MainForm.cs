@@ -176,7 +176,8 @@ namespace Clipeo
             if (!aac.Has(app.Config.AudioKbps)) aac.Add(app.Config.AudioKbps + " kbps", app.Config.AudioKbps);
             monitor.Add("Principal", "");
             int n = 1;
-            foreach (var m in MonitorInfo.All()) monitor.Add("Pantalla " + n++ + " (" + m.Width + "×" + m.Height + ")", m.Device);
+            foreach (var m in MonitorInfo.All()) monitor.Add("Pantalla " + n++ + " (" + m.Width + "×" + m.Height + ")", m.Id);
+            if (!monitor.Has(app.Config.Monitor)) monitor.Add("Pantalla desconectada", app.Config.Monitor);
             FillDevices(pcDevice, true, app.Config.PcDevice);
             FillDevices(micDevice, false, app.Config.MicDevice);
             res.Add("Nativa del monitor", 0);

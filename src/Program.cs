@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clipeo")]
 [assembly: System.Reflection.AssemblyProduct("Clipeo")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.1.0")]
 
 namespace Clipeo
 {
@@ -83,6 +83,14 @@ namespace Clipeo
         public App()
         {
             Config = Config.Load();
+            // Hasta la 1.8 se guardaba el numero de la salida, que puede cambiar; ahora, la pantalla en si.
+            foreach (var m in MonitorInfo.All())
+                if (m.Device == Config.Monitor && m.Id != m.Device)
+                {
+                    Config.Monitor = m.Id;
+                    try { Config.Save(); } catch (Exception) { }
+                    break;
+                }
             CreateHandle(new CreateParams());
 
             var menu = new ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, Font = Theme.Normal };

@@ -60,6 +60,7 @@ namespace Clipeo
         Process proc;
         readonly object procLock = new object();
         bool wgcOnly;
+        volatile bool moved;      // la pantalla elegida ya no es la que se estaba grabando
         int amd;                  // AMD: 0 = todo en la grafica, 1 = el procesador convierte la imagen, 2 = sin codificador de la grafica
         bool encoderOk;           // con ese modo ya se ha grabado: los cortes posteriores no son culpa suya
 
@@ -133,8 +134,8 @@ namespace Clipeo
                 if (stop.WaitOne(0)) return;
 
                 // Cortes normales: cambio de modo de pantalla, juego que entra en pantalla completa...
-                if (sw.ElapsedMilliseconds > 5000) fails = 0; else fails++;
-                if (hadVideo && fails == 0) encoderOk = true;
+                if (sw.ElapsedMilliseconds > 5000 || moved) fails = 0; else fails++;
+                if (hadVideo && fails == 0 && !moved) encoderOk = true;
                 if (fails >= 2)
                 {
                     Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
@@ -178,7 +179,7 @@ namespace Clipeo
                 enc = cfg.Codec == "hevc" ? "libx265 -preset ultrafast" : "libx264 -preset ultrafast";
             }
 
-            key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps;
+            key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps + " " + m.Id; // no mezclar dos pantallas en un clip
             return "-hide_banner -loglevel error -nostdin -init_hw_device d3d11va=gpu:" + m.Adapter + " -filter_hw_device gpu"
                 + " -filter_complex \"" + filter + "[v]\" -map \"[v]\" -c:v " + enc
                 + " -b:v " + cfg.Mbps + "M -maxrate " + cfg.Mbps * 1500 + "k -bufsize " + cfg.Mbps * 2 + "M"
@@ -190,6 +191,7 @@ namespace Clipeo
         {
             var m = MonitorInfo.Find(cfg.Monitor);
             if (m == null) return "No hay ningún monitor disponible";
+            moved = false;
             string name = "clipeo-" + Guid.NewGuid().ToString("N"), key;
             string args = BuildArgs(m, name, out key);
             using (var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
@@ -202,6 +204,17 @@ namespace Clipeo
                     if (stop.WaitOne(0)) return null;
                     p = proc = Ffmpeg.Start(args);
                 }
+                // Si la pantalla elegida se apaga, se graba otra: hay que volver a la elegida en cuanto reaparezca.
+                var watch = new Timer(delegate
+                {
+                    try
+                    {
+                        var now = MonitorInfo.Find(cfg.Monitor);
+                        if (now == null || now.SameAs(m)) return;
+                        lock (procLock) if (proc == p) { moved = true; p.Kill(); }
+                    }
+                    catch (Exception) { } // a mitad de un cambio de pantallas; se mira otra vez en la proxima vuelta
+                }, null, 3000, 3000);
                 try
                 {
                     p.ErrorDataReceived += (s, e) => { if (e.Data != null && log.Length < 2000) lock (log) log.AppendLine(e.Data); };
@@ -225,6 +238,7 @@ namespace Clipeo
                 }
                 finally
                 {
+                    watch.Dispose();
                     lock (procLock)
                     {
                         try { if (!p.HasExited) p.Kill(); } catch { }

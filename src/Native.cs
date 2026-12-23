@@ -23,7 +23,8 @@ namespace Clipeo
 
     class MonitorInfo
     {
-        public string Device;      // \\.\DISPLAY1
+        public string Device;      // \\.\DISPLAY1; Windows puede cambiar el numero al apagar o encender una pantalla
+        public string Id;          // la pantalla fisica
         public int Adapter;        // indice DXGI del adaptador
         public int Output;         // indice de salida dentro del adaptador
         public uint Vendor;
@@ -69,6 +70,7 @@ namespace Clipeo
                             Width = od.Right - od.Left, Height = od.Bottom - od.Top
                         };
                         Native.ReadMode(m);
+                        m.Id = Native.MonitorId(m.Device);
                         list.Add(m);
                     }
                     Marshal.ReleaseComObject(adapter);
@@ -79,13 +81,15 @@ namespace Clipeo
         }
 
         /// <summary>El monitor elegido o, si ya no esta conectado, el principal.</summary>
-        public static MonitorInfo Find(string device)
+        public static MonitorInfo Find(string wanted)
         {
             var all = All();
-            foreach (var m in all) if (m.Device == device) return m;
+            foreach (var m in all) if (m.Id == wanted || m.Device == wanted) return m;
             foreach (var m in all) if (m.IsPrimary) return m;
             return all.Count > 0 ? all[0] : null;
         }
+
+        public bool SameAs(MonitorInfo o) { return Id == o.Id && Device == o.Device && Adapter == o.Adapter && Output == o.Output; }
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -137,6 +141,24 @@ namespace Clipeo
         static extern bool EnumDisplaySettingsW(string device, int mode, IntPtr devmode);
 
         /// <summary>Resolucion fisica real, sin el escalado de DPI de Windows.</summary>
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplayDevicesW(string device, uint i, IntPtr info, uint flags);
+
+        /// <summary>Identificador fijo de la pantalla conectada a esa salida; si no se sabe, el nombre de la salida.</summary>
+        public static string MonitorId(string device)
+        {
+            const int size = 840; // DISPLAY_DEVICEW
+            IntPtr p = Marshal.AllocHGlobal(size);
+            try
+            {
+                for (int i = 0; i < size; i += 4) Marshal.WriteInt32(p, i, 0);
+                Marshal.WriteInt32(p, size);
+                string id = EnumDisplayDevicesW(device, 0, p, 1) ? Marshal.PtrToStringUni(IntPtr.Add(p, 328)) : "";
+                return string.IsNullOrEmpty(id) ? device : id;
+            }
+            finally { Marshal.FreeHGlobal(p); }
+        }
+
         public static void ReadMode(MonitorInfo m)
         {
             IntPtr p = Marshal.AllocHGlobal(512);
