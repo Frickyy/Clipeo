@@ -176,7 +176,8 @@ namespace Clipeo
             else
             {
                 filter += ",hwdownload,format=bgra,format=yuv420p";
-                enc = cfg.Codec == "hevc" ? "libx265 -preset ultrafast" : "libx264 -preset ultrafast";
+                // Sin "zerolatency" entregan la imagen 200 a 450 ms tarde, y como se anota al llegar, el sonido quedaria adelantado.
+                enc = (cfg.Codec == "hevc" ? "libx265" : "libx264") + " -preset ultrafast -tune zerolatency";
             }
 
             key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps + " " + m.Id; // no mezclar dos pantallas en un clip
