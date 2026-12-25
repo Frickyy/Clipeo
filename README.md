@@ -27,6 +27,14 @@ Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. 
   winget install Gyan.FFmpeg --version 8.1.1
   ```
 
+### Actualizar
+
+En el menú del ícono, junto al reloj, **Buscar versión nueva** te dice si hay una y abre la página de descarga. Clipeo no lo mira por su cuenta ni se conecta a internet para nada más.
+
+1. En el mismo menú, elegí **Salir**.
+2. Descomprimí el `Clipeo.zip` nuevo encima de tu carpeta y aceptá reemplazar los archivos. Tus ajustes (`clipeo.ini`) y tu voz (`huella.txt`) no vienen en el zip, así que se conservan.
+3. Abrí `Clipeo.exe`.
+
 ## Uso
 
 Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si otro programa ya usa esa tecla, la primera vez elige otra y la ves en la ventana.
