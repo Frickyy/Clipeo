@@ -147,6 +147,8 @@ namespace Clipeo
                 if (proc != null) try { proc.Kill(); } catch { }
         }
 
+        const string NoScreen = "No hay ningún monitor disponible";
+
         void Run()
         {
             int fails = 0;
@@ -159,6 +161,13 @@ namespace Clipeo
                 bool hadVideo = Running;
                 Running = false;
                 if (stop.WaitOne(0)) return;
+                if (err == NoScreen)
+                {
+                    // Pantalla apagada: no fallo ni la captura ni el codificador, asi que no hay nada que cambiar.
+                    Error = err; fails = 0;
+                    if (stop.WaitOne(2000)) return;
+                    continue;
+                }
 
                 // Cortes normales: cambio de modo de pantalla, juego que entra en pantalla completa...
                 if (sw.ElapsedMilliseconds > 5000 || moved) fails = 0; else fails++;
@@ -170,7 +179,8 @@ namespace Clipeo
                     bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
                     // Si ffmpeg senala al codificador, cambiar de metodo de captura no arregla nada.
                     if (!encoder || encoderOk) wgcOnly = !wgcOnly;
-                    if (!encoderOk && (encoder || !wgcOnly && !capture))
+                    bool unsure = vendor == 0x1002 && !wgcOnly && !capture; // AMD: ante un error que no dice de donde viene, se prueba todo
+                    if (!encoderOk && (encoder || unsure))
                     {
                         plan = plan == 0 && vendor != 0x1002 ? 2 : (plan + 1) % 3;
                         encoderError = Error.Contains("Driver does not support") ? "el ffmpeg instalado pide un controlador de NVIDIA más nuevo."
@@ -229,7 +239,7 @@ namespace Clipeo
         string CaptureOnce()
         {
             var m = MonitorInfo.Find(cfg.Monitor);
-            if (m == null) return "No hay ningún monitor disponible";
+            if (m == null) return NoScreen;
             moved = false;
             string name = "clipeo-" + Guid.NewGuid().ToString("N"), key;
             string args = BuildArgs(m, name, out key);
