@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -68,7 +69,7 @@ namespace Clipeo
         bool locked, gameActive, hotkeyOk;
         DateTime lastGame;
         string gameName;
-        int saving;
+        long lastSave;           // hora del ultimo clip pedido a mano
         int storing, uncopied;   // clips en marcha, y los que aun no han tomado su parte del bufer
         readonly ManualResetEvent hurry = new ManualResetEvent(false);
         readonly Cs2Plays plays = new Cs2Plays();
@@ -115,22 +116,28 @@ namespace Clipeo
             gameTimer.Tick += delegate { CheckGame(); };
             SystemEvents.SessionSwitch += OnSessionSwitch;
             hotkeyOk = RegisterKey(Config.Hotkey);
-            // La primera vez se busca un atajo libre; Medal, por ejemplo, ya usa F8.
-            if (!hotkeyOk && Config.FirstRun)
+            if (Config.FirstRun)
+            {
+                // La primera vez se busca un atajo libre; Medal, por ejemplo, ya usa F8.
                 foreach (Keys k in new[] { Keys.Alt | Keys.F8, Keys.Control | Keys.F8, Keys.Alt | Keys.F7, Keys.Control | Keys.F7 })
-                    if (hotkeyOk = RegisterKey(k)) { Config.Hotkey = k; break; }
+                    if (!hotkeyOk && (hotkeyOk = RegisterKey(k))) Config.Hotkey = k;
+                // Se anota ya: si no, hasta tocar los ajustes se elegiria de nuevo en cada arranque, y la tecla cambiaria sola.
+                try { Config.Save(); } catch (Exception) { }
+            }
             if (!hotkeyOk)
                 Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
             plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
             StartCs2();
+            ThreadPool.QueueUserWorkItem(delegate { CleanTemp(); });
             gameTimer.Start();
             Update();
             tray.Visible = true;
         }
 
         // ---- Estado ----
-        public bool CanSave { get { return rec != null && rec.Running; } }
+        /// <summary>Aunque la captura se este reiniciando (Alt+Tab, pantalla completa...), lo grabado hasta ahi se puede guardar.</summary>
+        public bool CanSave { get { return rec != null && (rec.Running || rec.Has(Clock.Now - Config.Seconds * Clock.Second)); } }
         public bool HasError { get { return rec != null && !rec.Running && (rec.Error != null || Ffmpeg.Path == null); } }
         public string StatusText
         {
@@ -138,9 +145,19 @@ namespace Clipeo
             {
                 if (Paused) return "En pausa";
                 if (rec == null) return Config.GameOnly ? "Esperando a un juego" : "Detenido";
+                if (rec.Running && rec.CpuReason != null) return "Grabando con el procesador" + (gameActive ? ": " + gameName : "");
                 if (rec.Running) return gameActive ? "Grabando: " + gameName : "Grabando en segundo plano";
                 if (Ffmpeg.Path == null) return "Falta ffmpeg.exe";
                 return rec.Error != null ? "Error al capturar" : "Iniciando…";
+            }
+        }
+        /// <summary>Lo que se ve al dejar el mouse sobre el estado, o "" si no hay nada que explicar.</summary>
+        public string StatusDetail
+        {
+            get
+            {
+                string why = rec != null && rec.Running ? rec.CpuReason : null;
+                return why == null ? "" : why + "\nGraba igual, pero gasta bastante más. Está explicado en el README.";
             }
         }
         public string BufferText
@@ -328,12 +345,13 @@ namespace Clipeo
             long now = Clock.Now;
             Recorder r = rec;
             Config c = Config;
-            if (r == null || !r.Running) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
-            if (Interlocked.CompareExchange(ref saving, 1, 0) != 0) return; // ya hay uno guardandose
+            if (!CanSave) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
+            if (now - lastSave < 2 * Clock.Second) return; // doble pulsacion; que haya otro guardandose no impide pedir uno nuevo
+            lastSave = now;
             string game = GameInClip() ?? "Desktop";
             // En CS2 las jugadas automaticas tienen sus carpetas; los manuales van aparte.
             string sub = game == "Counter-Strike 2" ? "Clips manuales" : "";
-            Store(r, c, now - c.Seconds * Clock.Second, now, "Clip", game, sub, delegate { Interlocked.Exchange(ref saving, 0); });
+            Store(r, c, now - c.Seconds * Clock.Second, now, "Clip", game, sub);
         }
 
         /// <summary>Carpeta de la jugada. Si el clip tiene varias, manda la mas importante.</summary>
@@ -355,7 +373,7 @@ namespace Clipeo
             {
                 long start = 0;
                 int rivals = 0;
-                try { if (r != null && r.Running) rivals = r.FindClutch(from, alive, ct, out start); }
+                try { if (r != null) rivals = r.FindClutch(from, alive, ct, out start); }
                 catch (Exception) { rivals = 0; }
                 done(rivals, start);
             });
@@ -363,10 +381,10 @@ namespace Clipeo
 
         void SavePlay(string label, long from, long to)
         {
-            if (rec != null && rec.Running) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label), delegate { });
+            if (rec != null) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label)); // si no se puede, avisa
         }
 
-        void Store(Recorder r, Config c, long from, long to, string label, string game, string sub, Action done)
+        void Store(Recorder r, Config c, long from, long to, string label, string game, string sub)
         {
             Interlocked.Increment(ref storing);
             Interlocked.Increment(ref uncopied);
@@ -382,11 +400,10 @@ namespace Clipeo
                 catch (Exception e) { err = e.Message; }
                 copied();
                 Interlocked.Decrement(ref storing);
-                done();
                 Post(delegate
                 {
                     if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file), true, c.Sound);
-                    else Toast.Show("No se pudo guardar el clip", err, false, c.Sound);
+                    else Toast.Show("No se pudo guardar " + (label == "Clip" ? "el clip" : "la jugada: " + label), err, false, c.Sound);
                 });
             });
         }
@@ -468,6 +485,22 @@ namespace Clipeo
             }
         }
 
+        /// <summary>Si la PC se apago a mitad de un guardado, en la carpeta temporal quedan cientos de MB que nadie borraria.</summary>
+        static void CleanTemp()
+        {
+            try
+            {
+                foreach (string d in Directory.GetDirectories(Path.GetTempPath(), "clipeo-*"))
+                    try
+                    {
+                        if (Regex.IsMatch(Path.GetFileName(d), "^clipeo-[0-9a-f]{32}$") && (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 1)
+                            Directory.Delete(d, true);
+                    }
+                    catch (Exception) { } // en uso: se intenta la proxima vez
+            }
+            catch (Exception) { }
+        }
+
         public void Dispose()
         {
             SystemEvents.SessionSwitch -= OnSessionSwitch;
@@ -477,8 +510,8 @@ namespace Clipeo
             tray.Visible = false;
             if (voice != null) voice.Dispose();
             StopRecorder();
-            // Cerrar a mitad de un guardado dejaria un .mp4 roto.
-            for (int i = 0; i < 600 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
+            // Cerrar a mitad de un guardado dejaria un .mp4 roto. Media hora a muchos Mbps, en un disco lento, lleva minutos.
+            for (int i = 0; i < 12000 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
             tray.Dispose();
             DestroyHandle();
         }

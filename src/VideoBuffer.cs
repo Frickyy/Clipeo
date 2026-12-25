@@ -9,23 +9,25 @@ namespace Clipeo
         public string Key;                     // codec + tamano + fps: solo se unen sesiones iguales
         public long Offset = long.MaxValue;    // hora real = Pts + Offset
         public byte[] Pat, Pmt;
+        public bool Ended;                     // ffmpeg ya no sigue: despues de su ultimo fotograma no se sabe que hubo
     }
 
     /// <summary>Grupo de imagenes: empieza en un fotograma clave, asi que se puede cortar en el.</summary>
     class Gop
     {
         public Session S;
-        public long Pts;
+        public long Pts, LastPts; // del primer y del ultimo fotograma
         public List<byte[]> Blocks = new List<byte[]>();
         public int Length;      // bytes escritos
         public int KeyLength;   // bytes del fotograma clave con el que empieza
         public int SafeLength;  // bytes hasta el ultimo fotograma completo
         public long Wall { get { return Pts + S.Offset; } }
+        public long End { get { return LastPts + S.Offset; } }
     }
 
     /// <summary>
     /// Bufer circular en RAM con el video ya comprimido (MPEG-TS). Reutiliza los bloques,
-    /// por lo que en regimen estable no reserva memoria nueva ni escribe en disco.
+    /// por lo que en regimen estable casi no reserva memoria nueva, y no escribe en disco.
     /// </summary>
     class VideoBuffer
     {
@@ -36,7 +38,8 @@ namespace Clipeo
         readonly LinkedList<Gop> gops = new LinkedList<Gop>();
         readonly Stack<byte[]> pool = new Stack<byte[]>();
         int pins;
-        long blocks;
+        long blocks, loose;
+        long fed;               // hora de los ultimos datos
 
         Session session;
         Gop cur;
@@ -46,15 +49,36 @@ namespace Clipeo
 
         public int KeepSeconds = 60;
         public long Bytes { get { return blocks * BlockSize; } }
+        public long Loose { get { return loose * BlockSize; } } // soltado desde el principio: le queda a .NET devolverlo
+        public bool InUse { get { return pins > 0; } }          // hay un clip guardandose
 
         public void BeginSession(string key)
         {
             lock (sync)
             {
                 if (session != null && session.Key != key) ClearLocked();
+                EndSession();
                 session = new Session { Key = key };
                 cur = null; partialLen = 0; lastPts = 0;
             }
+        }
+
+        /// <summary>Con "still", la pantalla estuvo quieta hasta ahora: la ultima imagen vale hasta este momento.</summary>
+        public void EndSession(bool still = false)
+        {
+            lock (sync)
+            {
+                Settle();
+                if (session == null || session.Ended) return;
+                if (still && cur != null) cur.LastPts = Math.Max(cur.LastPts, Clock.Now - session.Offset);
+                session.Ended = true;
+            }
+        }
+
+        /// <summary>Un fotograma se da por entero al empezar el siguiente. Con la pantalla quieta, cuando hace rato que no llega nada.</summary>
+        void Settle()
+        {
+            if (cur != null && !session.Ended && Clock.Now - fed > Clock.Second / 5) cur.SafeLength = cur.Length;
         }
 
         public void Clear() { lock (sync) { ClearLocked(); pool.Clear(); } }
@@ -71,8 +95,9 @@ namespace Clipeo
             gops.RemoveFirst();
             blocks -= g.Blocks.Count;
             // Si hay un clip guardandose puede estar leyendo estos bloques: no se reciclan.
-            if (pins == 0)
-                foreach (var b in g.Blocks) if (pool.Count < 32) pool.Push(b);
+            if (pins == 0) foreach (var b in g.Blocks) pool.Push(b); else loose += g.Blocks.Count;
+            // Cada segundo pesa distinto: se guarda algo de reserva para el que sigue y se suelta el resto.
+            for (; pool.Count > 32 + blocks / 8; loose++) pool.Pop();
         }
 
         public double BufferedSeconds
@@ -87,10 +112,17 @@ namespace Clipeo
             }
         }
 
+        /// <summary>Hay imagen de ese momento en adelante, aunque ahora mismo no este llegando.</summary>
+        public bool Has(long from)
+        {
+            lock (sync) return gops.Count > 0 && (gops.Last.Value.End > from || !gops.Last.Value.S.Ended);
+        }
+
         public void Feed(byte[] data, int n, long now)
         {
             lock (sync)
             {
+                fed = now;
                 int i = 0;
                 if (partialLen > 0)
                 {
@@ -142,6 +174,7 @@ namespace Clipeo
                         gops.AddLast(cur);
                         Evict(now);
                     }
+                    if (cur != null) cur.LastPts = t;
                 }
             }
             if (cur == null) return;
@@ -159,7 +192,17 @@ namespace Clipeo
         void Evict(long now)
         {
             long limit = now - (KeepSeconds + 2) * Clock.Second;
-            while (gops.Count > 1 && gops.First.Next.Value.Wall <= limit) DropFirst();
+            while (gops.Count > 1 && gops.First.Value.End <= limit) DropFirst();
+        }
+
+        /// <summary>Paquete TS vacio: ocupa lugar y no lleva nada.</summary>
+        public static readonly byte[] EmptyPacket = NewEmptyPacket();
+        static byte[] NewEmptyPacket()
+        {
+            var b = new byte[188];
+            for (int i = 4; i < 188; i++) b[i] = 0xFF;
+            b[0] = 0x47; b[1] = 0x1F; b[2] = 0xFF; b[3] = 0x10;
+            return b;
         }
 
         static byte[] Copy(byte[] d, int p)
@@ -175,14 +218,18 @@ namespace Clipeo
             var r = new List<Gop>();
             lock (sync)
             {
+                Settle();
                 for (var n = session == null ? null : gops.Last; n != null; n = n.Previous)
                 {
                     Gop g = n.Value;
                     if (g.S.Key != session.Key) break;
                     if (g.Wall >= to || g.SafeLength == 0 || g.S.Pat == null || g.S.Pmt == null) continue;
+                    // Lo que termino antes de lo pedido no entra: tras una ausencia larga saldria un clip larguisimo. Salvo que sea lo
+                    // ultimo de una captura en marcha (la pantalla esta quieta, y se ve eso) o que lo pedido empiece en un corte breve.
+                    if (g.End <= from && (g.S.Ended || n != gops.Last) && (r.Count == 0 || r[0].Wall - g.End > 10 * Clock.Second)) break;
                     r.Insert(0, new Gop
                     {
-                        S = g.S, Pts = g.Pts, KeyLength = g.KeyLength, Length = g.SafeLength, SafeLength = g.SafeLength,
+                        S = g.S, Pts = g.Pts, LastPts = g.LastPts, KeyLength = g.KeyLength, Length = g.SafeLength, SafeLength = g.SafeLength,
                         Blocks = new List<byte[]>(g.Blocks)
                     });
                     if (g.Wall <= from) break;

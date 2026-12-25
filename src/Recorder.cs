@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime;
 using System.Text;
 using System.Threading;
 
@@ -60,12 +61,18 @@ namespace Clipeo
         Process proc;
         readonly object procLock = new object();
         bool wgcOnly;
+        volatile bool quiet;      // ddagrab no arranca porque la pantalla esta quieta: mientras tanto, gfxcapture
+        volatile bool woke;       // la pantalla acaba de moverse: si ahora ddagrab no arranca, no es por eso
         volatile bool moved;      // la pantalla elegida ya no es la que se estaba grabando
-        int amd;                  // AMD: 0 = todo en la grafica, 1 = el procesador convierte la imagen, 2 = sin codificador de la grafica
-        bool encoderOk;           // con ese modo ya se ha grabado: los cortes posteriores no son culpa suya
+        uint vendor;              // fabricante de la grafica en uso
+        int plan;                 // quien codifica: 0 = la grafica, 1 = igual, pero el procesador convierte la imagen (AMD), 2 = el procesador
+        bool encoderOk;           // con ese plan ya se ha grabado: los cortes posteriores no son culpa suya
+        string encoderError;      // por que se dejo de usar la grafica
+        long cpuSince;            // desde cuando codifica el procesador; 0 si no tiene sentido volver a probar la grafica
 
         public volatile bool Running;        // esta llegando video
         public volatile string Error;
+        public volatile string CpuReason;    // por que codifica el procesador, que gasta mas; null si lo hace la grafica
 
         public Recorder(Config c)
         {
@@ -83,7 +90,30 @@ namespace Clipeo
         }
 
         public double BufferedSeconds { get { return video.BufferedSeconds; } }
+        public bool Has(long from) { return video.Has(from); }
         public long Bytes { get { return video.Bytes + (pc == null ? 0 : pc.Bytes) + (mic == null ? 0 : mic.Bytes); } }
+
+        long cleaned, most; // de lo soltado, lo ya limpiado; y lo maximo que estuvo en uso
+
+        /// <summary>
+        /// Con RAM de sobra, .NET puede tardar mas de una hora en devolver lo que el bufer va soltando: unos 40 MB por minuto,
+        /// y cientos de golpe al cerrar CS2. Se limpia al llegar a la cuarta parte de lo que esta en uso.
+        /// </summary>
+        void Clean()
+        {
+            long used = Bytes, loose = video.Loose + (pc == null ? 0 : pc.Loose) + (mic == null ? 0 : mic.Loose) - cleaned;
+            most = Math.Max(most, used);
+            if (loose < Math.Max(25000000, used / 4) || video.InUse) return;
+            cleaned += loose;
+            if (used < most / 2)
+            {
+                // Lo que queda esta salpicado entre lo libre: sin juntarlo, el espacio no vuelve a Windows. Lo hace en dos vueltas.
+                most = used;
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect();
+            }
+            GC.Collect();
+        }
 
         public void Start()
         {
@@ -120,6 +150,8 @@ namespace Clipeo
                 if (proc != null) try { proc.Kill(); } catch { }
         }
 
+        const string NoScreen = "No hay ningún monitor disponible";
+
         void Run()
         {
             int fails = 0;
@@ -132,19 +164,46 @@ namespace Clipeo
                 bool hadVideo = Running;
                 Running = false;
                 if (stop.WaitOne(0)) return;
+                if (err == NoScreen)
+                {
+                    // Pantalla apagada: no fallo ni la captura ni el codificador, asi que no hay nada que cambiar.
+                    Error = err; fails = 0; quiet = false;
+                    RetryEncoder(0);
+                    if (stop.WaitOne(2000)) return;
+                    continue;
+                }
 
                 // Cortes normales: cambio de modo de pantalla, juego que entra en pantalla completa...
                 if (sw.ElapsedMilliseconds > 5000 || moved) fails = 0; else fails++;
                 if (hadVideo && fails == 0 && !moved) encoderOk = true;
+                if (fails == 0) RetryEncoder(1800 * Clock.Second);
                 if (fails >= 2)
                 {
                     Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
-                    wgcOnly = !wgcOnly; // probar el otro metodo de captura
+                    quiet = false;
                     bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
-                    if (!wgcOnly && !encoderOk && !capture) amd = (amd + 1) % 3;
+                    bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
+                    // Si ffmpeg senala al codificador, cambiar de metodo de captura no arregla nada.
+                    if (!encoder || encoderOk) wgcOnly = !wgcOnly;
+                    bool unsure = vendor == 0x1002 && !wgcOnly && !capture; // AMD: ante un error que no dice de donde viene, se prueba todo
+                    if (!encoderOk && (encoder || unsure))
+                    {
+                        plan = plan == 0 && vendor != 0x1002 ? 2 : (plan + 1) % 3;
+                        bool old = Error.Contains("Driver does not support");
+                        cpuSince = plan == 2 && !old ? Clock.Now : 0;
+                        encoderError = old ? "el ffmpeg instalado pide un controlador de NVIDIA más nuevo."
+                            : Error.Substring(Error.IndexOf("] ") + 1).Trim(); // sin el "[h264_nvenc @ 0000...]"
+                    }
                 }
                 if (stop.WaitOne(Math.Min(10000, 200 + fails * 1000))) return;
             }
+        }
+
+        /// <summary>El fallo pudo ser pasajero: se prueba otra vez la grafica, solo en un corte que ya ocurrio y no muy seguido.</summary>
+        void RetryEncoder(long after)
+        {
+            if (plan != 2 || cpuSince == 0 || Clock.Now - cpuSince < after) return;
+            plan = 0; encoderOk = false;
         }
 
         string BuildArgs(MonitorInfo m, string pipe, out string key)
@@ -156,18 +215,23 @@ namespace Clipeo
             string cursor = cfg.Cursor ? "1" : "0";
 
             // Nativa: Desktop Duplication (lo mas barato). Reducida: Windows Graphics Capture, que escala en la GPU.
-            string filter = !scale && !wgcOnly
+            bool dda = !scale && !wgcOnly && !quiet;
+            string filter = dda
                 ? "ddagrab=output_idx=" + m.Output + ":framerate=" + cfg.Fps + ":draw_mouse=" + cursor
                 : "gfxcapture=hmonitor=" + m.Handle + ":max_framerate=" + cfg.Fps + ":capture_cursor=" + cursor
-                  + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic,fps=" + cfg.Fps;
+                  + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic";
+            // gfxcapture solo entrega cuando la pantalla cambia. Se completan los FPS a la salida, y no con el filtro "fps", que
+            // retiene cada imagen hasta que llega la siguiente: con la pantalla quieta no se grababa nada.
+            string rate = dda ? "" : " -fps_mode cfr -r " + cfg.Fps;
 
-            string enc;
-            if (m.Vendor == 0x10DE)
+            if (m.Vendor != vendor) { vendor = m.Vendor; plan = 0; encoderOk = false; } // otra grafica: se empieza de nuevo
+            string codec = cfg.Codec, enc, cpu = null;
+            if (m.Vendor == 0x10DE && plan < 2)
                 enc = cfg.Codec + "_nvenc -preset p4 -tune hq -rc vbr -delay 0";
-            else if (m.Vendor == 0x1002 && amd < 2)
+            else if (m.Vendor == 0x1002 && plan < 2)
             {
                 // El codificador de AMD no admite la imagen BGRA de la pantalla (SubmitInput, error 18): hay que pasarla a NV12.
-                filter += amd == 0
+                filter += plan == 0
                     ? ",vpp_amf=format=nv12:color_profile=bt709:in_color_range=full:out_color_range=studio"
                       + ":in_trc=bt709:out_trc=bt709:in_primaries=bt709:out_primaries=bt709"
                     : ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=nv12";
@@ -176,21 +240,27 @@ namespace Clipeo
             else
             {
                 filter += ",hwdownload,format=bgra,format=yuv420p";
-                enc = cfg.Codec == "hevc" ? "libx265 -preset ultrafast" : "libx264 -preset ultrafast";
+                // Sin "zerolatency" entrega la imagen 200 a 450 ms tarde, y como se anota al llegar, el sonido quedaria adelantado.
+                // Siempre H.264: HEVC en el procesador gasta 5 nucleos.
+                codec = "h264";
+                enc = "libx264 -preset ultrafast -tune zerolatency";
+                cpu = m.Vendor == 0x10DE || m.Vendor == 0x1002 ? "La placa de video no pudo codificar: " + encoderError
+                    : "Clipeo solo codifica con placas de video NVIDIA o AMD, y esta pantalla usa otra.";
             }
+            CpuReason = cpu;
 
-            key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps + " " + m.Id; // no mezclar dos pantallas en un clip
+            key = codec + " " + w + "x" + h + "@" + cfg.Fps + " " + m.Id; // no mezclar dos pantallas en un clip
             return "-hide_banner -loglevel error -nostdin -init_hw_device d3d11va=gpu:" + m.Adapter + " -filter_hw_device gpu"
                 + " -filter_complex \"" + filter + "[v]\" -map \"[v]\" -c:v " + enc
                 + " -b:v " + cfg.Mbps + "M -maxrate " + cfg.Mbps * 1500 + "k -bufsize " + cfg.Mbps * 2 + "M"
-                + " -g " + cfg.Fps + " -bf 0 -muxdelay 0 -muxpreload 0 -flush_packets 1"
+                + rate + " -g " + cfg.Fps + " -bf 0 -muxdelay 0 -muxpreload 0 -flush_packets 1"
                 + " -mpegts_start_pid 0x100 -mpegts_pmt_start_pid 0x1000 -f mpegts -y \\\\.\\pipe\\" + pipe;
         }
 
         string CaptureOnce()
         {
             var m = MonitorInfo.Find(cfg.Monitor);
-            if (m == null) return "No hay ningún monitor disponible";
+            if (m == null) return NoScreen;
             moved = false;
             string name = "clipeo-" + Guid.NewGuid().ToString("N"), key;
             string args = BuildArgs(m, name, out key);
@@ -204,11 +274,27 @@ namespace Clipeo
                     if (stop.WaitOne(0)) return null;
                     p = proc = Ffmpeg.Start(args);
                 }
+                bool still = false;                     // se corta porque la pantalla estuvo quieta hasta ahora
+                bool steady = args.Contains("ddagrab"); // una vez que arranca manda siempre; gfxcapture calla mientras la pantalla esta quieta
+                long joined = 0, got = 0, seen = 0;     // hora en que se conecto, de los ultimos datos y de los que habia en la vuelta anterior
+                int silent = 0;
                 // Si la pantalla elegida se apaga, se graba otra: hay que volver a la elegida en cuanto reaparezca.
                 var watch = new Timer(delegate
                 {
                     try
                     {
+                        // Con la pantalla quieta o apagada ddagrab no arranca, y hasta que algo cambie gasta un nucleo entero (FFmpeg 8 a 9.1).
+                        long last = Interlocked.Read(ref got), since = Interlocked.Read(ref joined);
+                        if (steady && last == 0 && since != 0 && Clock.Now - since > 2 * Clock.Second)
+                        {
+                            lock (procLock) if (proc == p) { if (woke) wgcOnly = true; else quiet = true; moved = true; p.Kill(); }
+                            return;
+                        }
+                        // ffmpeg colgado, 12 segundos sin mandar nada: sin esto se seguiria diciendo que graba.
+                        silent = steady && last != 0 && last == seen ? silent + 1 : 0;
+                        seen = last;
+                        if (silent == 4) lock (procLock) if (proc == p) { p.Kill(); return; }
+
                         var now = MonitorInfo.Find(cfg.Monitor);
                         if (now == null || now.SameAs(m)) return;
                         lock (procLock) if (proc == p) { moved = true; p.Kill(); }
@@ -229,16 +315,27 @@ namespace Clipeo
                     video.BeginSession(key);
                     var buf = new byte[1 << 18];
                     int n;
+                    long first = 0;
+                    Interlocked.Exchange(ref joined, Clock.Now);
                     while ((n = pipe.Read(buf, 0, buf.Length)) > 0)
                     {
-                        video.Feed(buf, n, Clock.Now);
+                        long now = Clock.Now;
+                        // Tras una quietud larga, ffmpeg fabrica de golpe las imagenes que faltaron (una hora son 216.000), y hasta
+                        // terminar no llega lo de ahora: es mejor empezar de nuevo.
+                        if (!steady && got != 0 && now - got > 10 * Clock.Second) { still = true; return null; }
+                        if (first == 0) { first = now; if (steady) woke = false; }
+                        if (quiet && now - first > 5 * Clock.Second) { quiet = false; woke = true; return null; } // se mueve de verdad: vuelve ddagrab
+                        Interlocked.Exchange(ref got, now);
+                        video.Feed(buf, n, now);
                         if (!Running) { Running = true; Error = null; }
+                        Clean();
                     }
                     lock (log) return FirstLine(log.ToString());
                 }
                 finally
                 {
                     watch.Dispose();
+                    video.EndSession(still);
                     lock (procLock)
                     {
                         try { if (!p.HasExited) p.Kill(); } catch { }
@@ -292,23 +389,26 @@ namespace Clipeo
             Monitor.Enter(saveLock); // los clips que coincidan se guardan de uno en uno
             try
             {
-                if (gops.Count == 0) throw new InvalidOperationException("Todavía no hay nada grabado en el búfer");
+                if (gops.Count == 0) throw new InvalidOperationException("No hay nada grabado de ese momento");
                 Directory.CreateDirectory(folder);
                 Directory.CreateDirectory(tmp);
-                long start = gops[0].Wall;
+                // Una pantalla quieta puede llevar asi mucho mas de lo pedido: se cuenta desde lo pedido.
+                long start = gops[0].Wall < from - 12 * Clock.Second ? from - Clock.Second : gops[0].Wall;
 
                 // Un .ts por sesion; "duration" conserva los huecos si la captura se reinicio por el medio.
                 var list = new StringBuilder("ffconcat version 1.0\n");
                 for (int i = 0, part = 0; i < gops.Count; part++)
                 {
                     Session s = gops[i].S;
-                    long partStart = gops[i].Wall;
+                    long partStart = part == 0 ? start : gops[i].Wall;
                     string file = "p" + part + ".ts";
                     using (var f = new FileStream(Path.Combine(tmp, file), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 18))
                     {
                         f.Write(s.Pat, 0, 188);
                         f.Write(s.Pmt, 0, 188);
                         for (; i < gops.Count && gops[i].S == s; i++) VideoBuffer.Write(gops[i], f);
+                        // De una captura cortada enseguida quedan pocos paquetes, y ffmpeg no reconoce un .ts tan corto: falla el clip entero.
+                        for (int k = 0; k < 20; k++) f.Write(VideoBuffer.EmptyPacket, 0, 188);
                     }
                     list.Append("file '" + file + "'\n");
                     if (i < gops.Count) list.Append("duration " + Sec(gops[i].Wall - partStart) + "\n");
@@ -343,7 +443,7 @@ namespace Clipeo
                 for (int k = 2; File.Exists(output); k++) output = Path.Combine(folder, name + " (" + k + ").mp4");
 
                 string args = "-hide_banner -loglevel error -nostdin -n" + inputs + maps + " -c:v copy"
-                    + (cfg.Codec == "hevc" ? " -tag:v hvc1" : "")
+                    + (gops[0].S.Key.StartsWith("hevc") ? " -tag:v hvc1" : "")
                     + " -t " + Sec(end - start) + " -movflags +faststart " + Q(output);
                 using (var p = Ffmpeg.Start(args))
                 {
