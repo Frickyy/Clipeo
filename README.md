@@ -25,7 +25,7 @@ Podés configurar:
 - la salida de audio y el micrófono, cada uno con su volumen en los clips (de 0 a 200 %, sin cambiar el de Windows);
 - el atajo, la carpeta de los clips y el inicio con Windows.
 
-Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264** si querés que se vean en cualquier PC: HEVC puede pedir una extensión paga.
+Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264**: se ve en cualquier PC. HEVC solo mejora la imagen con pocos Mbps (en 1080p a 60 FPS, con 12 o menos), y para verlo Windows puede pedir una extensión paga. La excepción son las pantallas de más de 4096 píxeles de ancho: con H.264 se graban achicadas a 4096, y con HEVC, enteras.
 
 ## Clips automáticos en Counter-Strike 2
 
