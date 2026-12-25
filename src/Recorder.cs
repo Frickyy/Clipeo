@@ -65,6 +65,7 @@ namespace Clipeo
         volatile bool woke;       // la pantalla acaba de moverse: si ahora ddagrab no arranca, no es por eso
         volatile bool moved;      // la pantalla elegida ya no es la que se estaba grabando
         uint vendor;              // fabricante de la grafica en uso
+        bool nvidia;              // la pantalla no cuelga de una NVIDIA, pero hay una (notebooks con dos graficas)
         int plan;                 // quien codifica: 0 = la grafica, 1 = igual, pero el procesador convierte la imagen (AMD), 2 = el procesador
         bool encoderOk;           // con ese plan ya se ha grabado: los cortes posteriores no son culpa suya
         string encoderError;      // por que se dejo de usar la grafica
@@ -224,10 +225,18 @@ namespace Clipeo
             // retiene cada imagen hasta que llega la siguiente: con la pantalla quieta no se grababa nada.
             string rate = dda ? "" : " -fps_mode cfr -r " + cfg.Fps;
 
-            if (m.Vendor != vendor) { vendor = m.Vendor; plan = 0; encoderOk = false; } // otra grafica: se empieza de nuevo
+            if (m.Vendor != vendor)
+            {
+                vendor = m.Vendor; plan = 0; encoderOk = false; // otra grafica: se empieza de nuevo
+                nvidia = vendor != 0x10DE && vendor != 0x1002 && MonitorInfo.HasNvidia();
+            }
             string codec = cfg.Codec, enc, cpu = null;
-            if (m.Vendor == 0x10DE && plan < 2)
+            if ((m.Vendor == 0x10DE || nvidia) && plan < 2)
+            {
+                // Entre dos graficas la imagen solo puede pasar por la RAM: gasta un tercio de nucleo, contra mas de uno de codificar ahi.
+                if (nvidia) filter += ",hwdownload,format=bgra";
                 enc = cfg.Codec + "_nvenc -preset p4 -tune hq -rc vbr -delay 0";
+            }
             else if (m.Vendor == 0x1002 && plan < 2)
             {
                 // El codificador de AMD no admite la imagen BGRA de la pantalla (SubmitInput, error 18): hay que pasarla a NV12.
@@ -244,7 +253,7 @@ namespace Clipeo
                 // Siempre H.264: HEVC en el procesador gasta 5 nucleos.
                 codec = "h264";
                 enc = "libx264 -preset ultrafast -tune zerolatency";
-                cpu = m.Vendor == 0x10DE || m.Vendor == 0x1002 ? "La placa de video no pudo codificar: " + encoderError
+                cpu = plan == 2 ? "La placa de video no pudo codificar: " + encoderError
                     : "Clipeo solo codifica con placas de video NVIDIA o AMD, y esta pantalla usa otra.";
             }
             CpuReason = cpu;

@@ -17,7 +17,7 @@ Si Clipeo dice que no encuentra ffmpeg, reiniciá la PC o copiá `ffmpeg.exe` en
 
 ### Si dice «Grabando con el procesador»
 
-Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. Si la placa es de otra marca o no puede, graba igual con el procesador, siempre en H.264, pero usa más de un núcleo. Dejá el mouse sobre ese texto para ver el motivo.
+Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. En una notebook con dos placas alcanza con que una sea NVIDIA. Si no hay ninguna, o no puede, graba igual con el procesador, siempre en H.264, pero usa más de un núcleo. Dejá el mouse sobre ese texto para ver el motivo.
 
 - **NVIDIA RTX y GTX 16:** actualizá el controlador. ffmpeg 9.1 pide el 610 o uno más nuevo.
 - **NVIDIA GTX 900 y 1000:** el último controlador que tienen es el 580, así que necesitan un ffmpeg anterior:
