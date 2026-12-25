@@ -35,6 +35,10 @@ En el menú del ícono, junto al reloj, **Buscar versión nueva** te dice si hay
 2. Descomprimí el `Clipeo.zip` nuevo encima de tu carpeta y aceptá reemplazar los archivos. Tus ajustes (`clipeo.ini`) y tu voz (`huella.txt`) no vienen en el zip, así que se conservan.
 3. Abrí `Clipeo.exe`.
 
+### Desinstalar
+
+En la ventana, apagá **Iniciar con Windows** y los clips automáticos de los dos juegos, y tocá **Aplicar cambios**: así Clipeo saca su archivo de CS2 y vuelve a apagar los avisos de Rocket League. Después elegí **Salir** en el menú del ícono y borrá la carpeta del programa. Tus clips quedan en la suya.
+
 ## Uso
 
 Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si otro programa ya usa esa tecla, la primera vez elige otra y la ves en la ventana.
@@ -64,7 +68,7 @@ Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, ca
 - Las kills llegan por Game State Integration, el sistema oficial de Valve. Clipeo no lee la memoria del juego ni lo modifica; solo agrega un archivo de configuración en su carpeta `cfg`.
 - Los clutches se detectan leyendo en la imagen cuántos jugadores quedan vivos. Está probado en 1920×1080 con el marcador en su lugar normal, y no funciona en modo casual.
 - No hace clips automáticos en calentamiento, deathmatch, carrera de armas ni mapas del workshop.
-- Con CS2 abierto guarda unos 180 segundos en memoria para que entren rondas enteras. A 30 Mbps usa alrededor de 1,5 GB de RAM; con menos Mbps, menos.
+- Con CS2 abierto guarda unos 180 segundos en memoria para que entren rondas enteras. A 30 Mbps usa alrededor de 900 MB de RAM; con menos Mbps, menos.
 
 ## Clips automáticos en Rocket League
 
