@@ -27,6 +27,7 @@ namespace Clipeo
         public int KeepSeconds = 60;
         public bool Keep = true;                 // false: solo para escuchar, no se guarda nada
         public volatile Action<byte[], int> Heard; // recibe todo lo capturado; null en los tramos de silencio
+        public volatile string Problem;            // por que no se esta oyendo nada, o null
         public long Bytes { get { return bytes; } }
         public long Loose { get { return loose; } } // soltado desde el principio
 
@@ -51,9 +52,20 @@ namespace Clipeo
             while (!stop.WaitOne(0))
             {
                 try { CaptureDevice(); }
-                catch (Exception) { }
+                catch (Exception e) { Problem = Why(e); }
                 if (stop.WaitOne(1000)) return;
             }
+        }
+
+        string Why(Exception e)
+        {
+            switch (Marshal.GetHRForException(e))
+            {
+                case unchecked((int)0x80070005): return "Windows no le da permiso";
+                case unchecked((int)0x80070490): return loopback ? "no hay ninguna salida conectada" : "no hay ninguno conectado";
+                case unchecked((int)0x8889000A): return "lo está usando solo otro programa";
+            }
+            return e is IOException ? "está desconectado" : e.Message;
         }
 
         static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
@@ -109,6 +121,7 @@ namespace Clipeo
                 Check(client.GetService(ref iid, out o));
                 cap = (IAudioCaptureClient)o;
                 Check(client.Start());
+                Problem = null;
 
                 var acc = new MemoryStream(65536);
                 var tmp = new byte[65536];

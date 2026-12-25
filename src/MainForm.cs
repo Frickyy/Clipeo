@@ -332,6 +332,7 @@ namespace Clipeo
             if (tips.GetToolTip(status) != app.StatusDetail) tips.SetToolTip(status, app.StatusDetail);
             status.ForeColor = app.HasError ? Theme.Accent : app.CanSave ? Theme.Ok : Theme.Dim;
             buffer.Text = app.BufferText;
+            buffer.ForeColor = app.SoundProblem != null ? Theme.Accent : Theme.Dim;
             cs2Status.Text = app.Cs2Status;
             voiceStatus.Text = app.VoiceStatus;
         }

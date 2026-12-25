@@ -80,6 +80,7 @@ namespace Clipeo
         bool teaching;
         string voiceNote; // por que no se guardo la ultima frase oida
         DateTime voiceNoteAt;
+        DateTime failingSince, nextWarning; // desde cuando no se puede grabar, y hasta cuando no repetir el aviso
 
         public App()
         {
@@ -129,7 +130,8 @@ namespace Clipeo
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
             plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
             StartCs2();
-            ThreadPool.QueueUserWorkItem(delegate { CleanTemp(); });
+            string clips = Config.Folder;
+            ThreadPool.QueueUserWorkItem(delegate { CleanTemp(Path.GetTempPath()); CleanTemp(clips); }); // con el disco de Windows lleno se usa la otra
             gameTimer.Start();
             Update();
             tray.Visible = true;
@@ -167,9 +169,30 @@ namespace Clipeo
                 if (rec == null) return "No se está capturando nada";
                 if (Ffmpeg.Path == null) return "Cópialo junto a Clipeo.exe";
                 if (HasError) return rec.Error;
+                if (SoundProblem != null) return SoundProblem;
                 int s = (int)Math.Min(Config.Seconds, rec.BufferedSeconds);
                 return "Búfer: " + s + " de " + Config.Seconds + " s  ·  " + rec.Bytes / 1000000 + " MB en RAM";
             }
+        }
+
+        public string SoundProblem { get { return rec != null && rec.Running ? rec.SoundProblem : null; } }
+
+        /// <summary>El icono dice la verdad: sin la ventana abierta es lo unico que se ve.</summary>
+        void ShowTray()
+        {
+            tray.Icon = rec != null && !HasError ? iconOn : iconOff;
+            tray.Text = "Clipeo · " + (HasError ? rec.Error == Recorder.NoScreen ? "la pantalla está apagada" : "no está grabando" : rec != null ? "grabando" : Paused ? "en pausa" : "en espera");
+        }
+
+        /// <summary>Si hace rato que no se puede grabar se avisa: si no, uno se entera al pedir el clip.</summary>
+        void CheckTrouble()
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!HasError || rec.Error == Recorder.NoScreen) { failingSince = DateTime.MinValue; return; }
+            if (failingSince == DateTime.MinValue) failingSince = now;
+            if ((now - failingSince).TotalSeconds < 10 || now < nextWarning) return;
+            nextWarning = now.AddMinutes(30);
+            Toast.Show("Clipeo no está grabando", Ffmpeg.Path == null ? "Falta ffmpeg.exe. Está explicado en el README." : rec.Error ?? "", false, false);
         }
 
         void Update()
@@ -178,8 +201,7 @@ namespace Clipeo
             if (want && rec == null) { rec = new Recorder(Config); rec.SetSeconds(KeepSeconds); rec.Start(); }
             else if (!want) StopRecorder();
             UpdateVoice();
-            tray.Icon = rec != null ? iconOn : iconOff;
-            tray.Text = "Clipeo · " + (rec != null ? "grabando" : Paused ? "en pausa" : "en espera");
+            ShowTray();
             if (StateChanged != null) StateChanged();
         }
 
@@ -289,6 +311,8 @@ namespace Clipeo
         {
             plays.Tick();
             if (rec != null) rec.SetSeconds(KeepSeconds);
+            ShowTray();
+            CheckTrouble();
             bool before = gameActive;
             string g = Game.Current();
             if (g != null) { gameName = g; lastGame = DateTime.UtcNow; gameActive = true; }
@@ -393,16 +417,18 @@ namespace Clipeo
                 // El final puede no haber ocurrido todavia (cambio de ronda justo tras la jugada).
                 long wait = (to - Clock.Now) / 10000;
                 if (wait > 0) hurry.WaitOne((int)Math.Min(wait, 30000));
-                string file = null, err = null;
+                string file = null, err = null, moved = null;
                 int held = 1;
                 Action copied = delegate { if (Interlocked.Exchange(ref held, 0) == 1) Interlocked.Decrement(ref uncopied); };
-                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c, copied); }
+                try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c, copied, why => moved = why); }
                 catch (Exception e) { err = e.Message; }
                 copied();
                 Interlocked.Decrement(ref storing);
+                string mute = r.SoundProblem;
                 Post(delegate
                 {
-                    if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file), true, c.Sound);
+                    if (moved != null) Toast.Show(label + " guardado en otra carpeta", moved + "\nEstá en " + Path.GetDirectoryName(file), false, c.Sound);
+                    else if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file) + (mute == null ? "" : "\n" + mute), true, c.Sound);
                     else Toast.Show("No se pudo guardar " + (label == "Clip" ? "el clip" : "la jugada: " + label), err, false, c.Sound);
                 });
             });
@@ -486,11 +512,11 @@ namespace Clipeo
         }
 
         /// <summary>Si la PC se apago a mitad de un guardado, en la carpeta temporal quedan cientos de MB que nadie borraria.</summary>
-        static void CleanTemp()
+        static void CleanTemp(string root)
         {
             try
             {
-                foreach (string d in Directory.GetDirectories(Path.GetTempPath(), "clipeo-*"))
+                foreach (string d in Directory.GetDirectories(root, "clipeo-*"))
                     try
                     {
                         if (Regex.IsMatch(Path.GetFileName(d), "^clipeo-[0-9a-f]{32}$") && (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 1)

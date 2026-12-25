@@ -21,6 +21,10 @@ namespace Clipeo
                 if (path != null && File.Exists(path)) return path;
                 var dirs = new List<string> { System.Windows.Forms.Application.StartupPath };
                 dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
+                // Recien instalado, su carpeta ya esta en el PATH de Windows, pero no en el de los programas que estaban abiertos.
+                foreach (var where in new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
+                    try { dirs.AddRange((Environment.GetEnvironmentVariable("PATH", where) ?? "").Split(';')); }
+                    catch (System.Security.SecurityException) { }
                 foreach (string d in dirs)
                 {
                     try
@@ -71,7 +75,7 @@ namespace Clipeo
         long cpuSince;            // desde cuando codifica el procesador; 0 si no tiene sentido volver a probar la grafica
 
         public volatile bool Running;        // esta llegando video
-        public volatile string Error;
+        public volatile string Error;        // en palabras simples
         public volatile string CpuReason;    // por que codifica el procesador, que gasta mas; null si lo hace la grafica
 
         public Recorder(Config c)
@@ -87,6 +91,16 @@ namespace Clipeo
             video.KeepSeconds = s;
             if (pc != null) pc.KeepSeconds = s;
             if (mic != null) mic.KeepSeconds = s;
+        }
+
+        /// <summary>Lo que se pidio grabar y no esta sonando, o null. El video sigue igual.</summary>
+        public string SoundProblem
+        {
+            get
+            {
+                if (mic != null && mic.Problem != null) return "Sin micrófono: " + mic.Problem;
+                return pc != null && pc.Problem != null ? "Sin audio del PC: " + pc.Problem : null;
+            }
         }
 
         public double BufferedSeconds { get { return video.BufferedSeconds; } }
@@ -150,7 +164,7 @@ namespace Clipeo
                 if (proc != null) try { proc.Kill(); } catch { }
         }
 
-        const string NoScreen = "No hay ningún monitor disponible";
+        public const string NoScreen = "No hay ningún monitor disponible";
 
         void Run()
         {
@@ -179,7 +193,7 @@ namespace Clipeo
                 if (fails == 0) RetryEncoder(1800 * Clock.Second);
                 if (fails >= 2)
                 {
-                    Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
+                    Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : Simple(err);
                     quiet = false;
                     bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
                     bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
@@ -189,14 +203,22 @@ namespace Clipeo
                     if (!encoderOk && (encoder || unsure))
                     {
                         plan = plan == 0 && vendor != 0x1002 ? 2 : (plan + 1) % 3;
-                        bool old = Error.Contains("Driver does not support");
+                        bool old = err != null && err.Contains("Driver does not support");
                         cpuSince = plan == 2 && !old ? Clock.Now : 0;
                         encoderError = old ? "el ffmpeg instalado pide un controlador de NVIDIA más nuevo."
-                            : Error.Substring(Error.IndexOf("] ") + 1).Trim(); // sin el "[h264_nvenc @ 0000...]"
+                            : string.IsNullOrEmpty(err) ? Error : err.Substring(err.IndexOf("] ") + 1).Trim(); // sin el "[h264_nvenc @ 0000...]"
                     }
                 }
                 if (stop.WaitOne(Math.Min(10000, 200 + fails * 1000))) return;
             }
+        }
+
+        /// <summary>Los errores de ffmpeg que se arreglan cambiandolo por otro; el resto queda como viene.</summary>
+        static string Simple(string err)
+        {
+            foreach (string s in new[] { "No such filter", "Unrecognized option", "Option not found", "Unknown encoder" })
+                if (err.Contains(s)) return "Necesita ffmpeg 8.1 o más nuevo";
+            return err;
         }
 
         /// <summary>El fallo pudo ser pasajero: se prueba otra vez la grafica, solo en un corte que ya ocurrio y no muy seguido.</summary>
@@ -376,11 +398,14 @@ namespace Clipeo
 
         readonly object saveLock = new object();
 
-        /// <summary>Guarda el tramo [from, end]. Devuelve la ruta del .mp4.</summary>
-        public string SaveClip(long from, long end, string label, string folder, Config c, Action copied = null)
+        /// <summary>
+        /// Guarda el tramo [from, end]. Devuelve la ruta del .mp4. Si en la carpeta no se puede escribir, lo guarda en la de fabrica
+        /// y avisa por que a "moved".
+        /// </summary>
+        public string SaveClip(long from, long end, string label, string folder, Config c, Action copied = null, Action<string> moved = null)
         {
             Thread.Sleep(300); // dejar que lleguen los fotogramas y el audio del instante de la pulsacion
-            string tmp = Path.Combine(Path.GetTempPath(), "clipeo-" + Guid.NewGuid().ToString("N"));
+            string tmp = null;
             end = Math.Min(end, Clock.Now); // al cerrar Clipeo puede no haber llegado el margen final
             var gops = video.Snapshot(from, end);
             var sound = new List<KeyValuePair<AudioCapture, List<AudioCapture.Chunk>>>();
@@ -390,8 +415,9 @@ namespace Clipeo
             try
             {
                 if (gops.Count == 0) throw new InvalidOperationException("No hay nada grabado de ese momento");
-                Directory.CreateDirectory(folder);
-                Directory.CreateDirectory(tmp);
+                long size = (end - from) / Clock.Second * AudioCapture.Rate * AudioCapture.Frame * sound.Count;
+                foreach (var g in gops) size += g.Length;
+                tmp = Disk.TempFolder(size, c.Folder);
                 // Una pantalla quieta puede llevar asi mucho mas de lo pedido: se cuenta desde lo pedido.
                 long start = gops[0].Wall < from - 12 * Clock.Second ? from - Clock.Second : gops[0].Wall;
 
@@ -439,29 +465,46 @@ namespace Clipeo
                     maps = " -filter_complex \"" + filter + "\"" + maps + " -map \"[a]\" -c:a aac -b:a " + c.AudioKbps + "k";
                 }
 
-                string name = label + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"), output = Path.Combine(folder, name + ".mp4");
-                for (int k = 2; File.Exists(output); k++) output = Path.Combine(folder, name + " (" + k + ").mp4");
-
+                string name = label + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
                 string args = "-hide_banner -loglevel error -nostdin -n" + inputs + maps + " -c:v copy"
                     + (gops[0].S.Key.StartsWith("hevc") ? " -tag:v hvc1" : "")
-                    + " -t " + Sec(end - start) + " -movflags +faststart " + Q(output);
-                using (var p = Ffmpeg.Start(args))
+                    + " -t " + Sec(end - start) + " -movflags +faststart ";
+                try { return Write(args, folder, name, size); }
+                catch (DiskException e)
                 {
-                    string err = p.StandardError.ReadToEnd();
-                    p.WaitForExit();
-                    if (p.ExitCode != 0)
-                    {
-                        try { File.Delete(output); } catch { }
-                        throw new IOException("ffmpeg: " + FirstLine(err));
-                    }
+                    // Ese momento no se puede volver a grabar: mejor en otra carpeta que perderlo.
+                    string spare = Config.DefaultFolder, output = null;
+                    if (folder.StartsWith(c.Folder, StringComparison.OrdinalIgnoreCase))
+                        spare = Path.Combine(spare, folder.Substring(c.Folder.Length).TrimStart('\\')); // con su juego y su jugada
+                    if (!spare.Equals(folder, StringComparison.OrdinalIgnoreCase))
+                        try { output = Write(args, spare, name, size); } catch (Exception) { }
+                    if (output == null) throw;
+                    if (moved != null) moved(e.Message);
+                    return output;
                 }
-                return output;
             }
             finally
             {
                 Monitor.Exit(saveLock);
                 video.Release();
-                try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+                try { if (tmp != null && Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        static string Write(string args, string folder, string name, long size)
+        {
+            Disk.Prepare(folder, size);
+            string output = Path.Combine(folder, name + ".mp4");
+            for (int k = 2; File.Exists(output); k++) output = Path.Combine(folder, name + " (" + k + ").mp4");
+            using (var p = Ffmpeg.Start(args + Q(output)))
+            {
+                string err = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode == 0) return output;
+                try { File.Delete(output); } catch { }
+                string why = Disk.Explain(err, folder);
+                if (why != null) throw new DiskException(why);
+                throw new IOException("ffmpeg: " + FirstLine(err));
             }
         }
 
