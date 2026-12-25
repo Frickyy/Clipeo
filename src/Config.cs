@@ -33,7 +33,8 @@ namespace Clipeo
         public string Phrases = "that,eso,clip,clipeo,saca";
         public string Token = Guid.NewGuid().ToString("N");
         public Keys Hotkey = Keys.F8;
-        public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipeo");
+        public static string DefaultFolder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipeo"); } }
+        public string Folder = DefaultFolder;
 
         static string FilePath { get { return Path.Combine(Application.StartupPath, "clipeo.ini"); } }
 

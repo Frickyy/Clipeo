@@ -19,10 +19,15 @@ namespace Clipeo
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Theme.Card; DoubleBuffered = true;
-            Size = new Size(Theme.S(330), Theme.S(62));
+            // Un error largo cortado con puntos suspensivos no dice que hacer: se le dan hasta tres renglones.
+            Size text = TextRenderer.MeasureText(detail, Theme.Small, new Size(Theme.S(304), 0), Wrap);
+            int line = TextRenderer.MeasureText("X", Theme.Small).Height;
+            Size = new Size(Theme.S(330), Theme.S(62) + line * Math.Max(0, Math.Min(3, (int)Math.Round(text.Height / (double)line)) - 1));
             var b = Screen.FromPoint(Cursor.Position).Bounds;
             Location = new Point(b.Right - Width - Theme.S(20), b.Top + Theme.S(20));
         }
+
+        const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
 
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams
@@ -41,7 +46,7 @@ namespace Clipeo
             var f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
             int x = Theme.S(16), w = Width - Theme.S(26);
             TextRenderer.DrawText(e.Graphics, title, Theme.Bold, new Rectangle(x, Theme.S(10), w, Theme.S(22)), Theme.Text, f);
-            TextRenderer.DrawText(e.Graphics, detail, Theme.Small, new Rectangle(x, Theme.S(33), w, Theme.S(20)), Theme.Dim, f);
+            TextRenderer.DrawText(e.Graphics, detail, Theme.Small, new Rectangle(x, Theme.S(33), w, Height - Theme.S(42)), Theme.Dim, Wrap);
         }
 
         public static void Show(string title, string detail, bool ok, bool sound)

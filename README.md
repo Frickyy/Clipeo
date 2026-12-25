@@ -13,7 +13,7 @@ Guarda los últimos segundos de tu partida en un `.mp4` con una tecla, como Meda
 2. Bajá `Clipeo.zip` de la [última versión](https://github.com/Frickyy/Clipeo/releases/latest) y descomprimilo en una carpeta propia, por ejemplo `C:\Clipeo`.
 3. Abrí `Clipeo.exe`. Si Windows muestra un aviso azul, es porque el programa no está firmado: **Más información → Ejecutar de todas formas**.
 
-Si Clipeo dice que no encuentra ffmpeg, reiniciá la PC o copiá `ffmpeg.exe` en la misma carpeta que `Clipeo.exe`.
+Si Clipeo dice que no encuentra ffmpeg, copiá `ffmpeg.exe` en la misma carpeta que `Clipeo.exe`.
 
 ### Si dice «Grabando con el procesador»
 
@@ -38,6 +38,8 @@ Podés configurar:
 - el atajo, la carpeta de los clips y el inicio con Windows.
 
 Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264** si querés que se vean en cualquier PC: HEVC puede pedir una extensión paga.
+
+Si la carpeta elegida no se puede usar (disco lleno o desconectado, sin permiso), el clip va a `Videos\Clipeo` y un aviso dice por qué. Con el ícono junto al reloj en gris, Clipeo no está grabando.
 
 ## Clips automáticos en Counter-Strike 2
 

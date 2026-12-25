@@ -161,9 +161,13 @@ namespace Clipeo
         {
             if (game == null) return root;
             string key = Normalize(game), exact = Path.Combine(root, game);
-            if (!Directory.Exists(exact) && key.Length > 0 && Directory.Exists(root))
-                foreach (string d in Directory.GetDirectories(root))
-                    if (Normalize(Path.GetFileName(d)) == key) return d;
+            try
+            {
+                if (!Directory.Exists(exact) && key.Length > 0 && Directory.Exists(root))
+                    foreach (string d in Directory.GetDirectories(root))
+                        if (Normalize(Path.GetFileName(d)) == key) return d;
+            }
+            catch (Exception) { } // sin permiso o desconectada: al guardar se vera
             return exact;
         }
 
