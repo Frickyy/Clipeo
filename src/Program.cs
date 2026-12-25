@@ -101,6 +101,7 @@ namespace Clipeo
             menu.Items.Add("Abrir carpeta de clips", null, delegate { OpenFolder(); });
             menu.Items.Add(pauseItem);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Buscar versión nueva (tienes la " + Clipeo.Update.Text(Clipeo.Update.Mine) + ")", null, delegate { CheckUpdate(); });
             menu.Items.Add("Salir", null, delegate { Exit(); });
             foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
             menu.Opening += delegate
@@ -395,6 +396,25 @@ namespace Clipeo
         {
             try { Directory.CreateDirectory(Config.Folder); Process.Start("explorer.exe", "\"" + Config.Folder + "\""); }
             catch (Exception e) { Toast.Show("No puedo abrir la carpeta", e.Message, false, false); }
+        }
+
+        void CheckUpdate()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Version last = null;
+                string err = null;
+                try { last = Clipeo.Update.Latest(); } catch (Exception e) { err = e.Message; }
+                Post(delegate
+                {
+                    if (err != null) { Toast.Show("No pude buscar la versión nueva", err, false, false); return; }
+                    if (last <= Clipeo.Update.Mine) { Toast.Show("Ya tienes la última versión", "Clipeo " + Clipeo.Update.Text(Clipeo.Update.Mine), true, false); return; }
+                    if (MessageBox.Show("Hay una versión nueva: Clipeo " + Clipeo.Update.Text(last) + ".\n¿Abrir la página de descarga?", "Clipeo",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+                    try { using (Process.Start(Clipeo.Update.Page)) { } }
+                    catch (Exception e) { Toast.Show("No pude abrir el navegador", e.Message, false, false); }
+                });
+            });
         }
 
         // ---- Ventana ----
