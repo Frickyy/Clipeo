@@ -345,6 +345,9 @@ namespace Clipeo
                         // Tras una quietud larga, ffmpeg fabrica de golpe las imagenes que faltaron (una hora son 216.000), y hasta
                         // terminar no llega lo de ahora: es mejor empezar de nuevo.
                         if (!steady && got != 0 && now - got > 10 * Clock.Second) { still = true; return null; }
+                        // La PC estuvo suspendida: lo de antes y lo de ahora quedarian en el mismo grupo de imagenes, con el hueco adentro,
+                        // y el clip mostraria solo lo de antes.
+                        if (steady && got != 0 && now - got > 5 * Clock.Second) { moved = true; return null; }
                         if (first == 0) { first = now; if (steady) woke = false; }
                         if (quiet && now - first > 5 * Clock.Second) { quiet = false; woke = true; return null; } // se mueve de verdad: vuelve ddagrab
                         Interlocked.Exchange(ref got, now);
