@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -124,6 +125,7 @@ namespace Clipeo
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
             plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
             StartCs2();
+            ThreadPool.QueueUserWorkItem(delegate { CleanTemp(); });
             gameTimer.Start();
             Update();
             tray.Visible = true;
@@ -479,6 +481,22 @@ namespace Clipeo
             }
         }
 
+        /// <summary>Si la PC se apago a mitad de un guardado, en la carpeta temporal quedan cientos de MB que nadie borraria.</summary>
+        static void CleanTemp()
+        {
+            try
+            {
+                foreach (string d in Directory.GetDirectories(Path.GetTempPath(), "clipeo-*"))
+                    try
+                    {
+                        if (Regex.IsMatch(Path.GetFileName(d), "^clipeo-[0-9a-f]{32}$") && (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 1)
+                            Directory.Delete(d, true);
+                    }
+                    catch (Exception) { } // en uso: se intenta la proxima vez
+            }
+            catch (Exception) { }
+        }
+
         public void Dispose()
         {
             SystemEvents.SessionSwitch -= OnSessionSwitch;
@@ -488,8 +506,8 @@ namespace Clipeo
             tray.Visible = false;
             if (voice != null) voice.Dispose();
             StopRecorder();
-            // Cerrar a mitad de un guardado dejaria un .mp4 roto.
-            for (int i = 0; i < 600 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
+            // Cerrar a mitad de un guardado dejaria un .mp4 roto. Media hora a muchos Mbps, en un disco lento, lleva minutos.
+            for (int i = 0; i < 12000 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
             tray.Dispose();
             DestroyHandle();
         }
