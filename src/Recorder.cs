@@ -351,6 +351,8 @@ namespace Clipeo
                         f.Write(s.Pat, 0, 188);
                         f.Write(s.Pmt, 0, 188);
                         for (; i < gops.Count && gops[i].S == s; i++) VideoBuffer.Write(gops[i], f);
+                        // De una captura cortada enseguida quedan pocos paquetes, y ffmpeg no reconoce un .ts tan corto: falla el clip entero.
+                        for (int k = 0; k < 20; k++) f.Write(VideoBuffer.Empty, 0, 188);
                     }
                     list.Append("file '" + file + "'\n");
                     if (i < gops.Count) list.Append("duration " + Sec(gops[i].Wall - partStart) + "\n");

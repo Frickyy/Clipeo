@@ -178,6 +178,16 @@ namespace Clipeo
             while (gops.Count > 1 && gops.First.Value.End <= limit) DropFirst();
         }
 
+        /// <summary>Paquete TS vacio: ocupa lugar y no lleva nada.</summary>
+        public static readonly byte[] Empty = NewEmpty();
+        static byte[] NewEmpty()
+        {
+            var b = new byte[188];
+            for (int i = 4; i < 188; i++) b[i] = 0xFF;
+            b[0] = 0x47; b[1] = 0x1F; b[2] = 0xFF; b[3] = 0x10;
+            return b;
+        }
+
         static byte[] Copy(byte[] d, int p)
         {
             var r = new byte[188];
