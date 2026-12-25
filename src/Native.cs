@@ -80,6 +80,28 @@ namespace Clipeo
             return list;
         }
 
+        /// <summary>Hay una NVIDIA, aunque ninguna pantalla cuelgue de ella.</summary>
+        public static bool HasNvidia()
+        {
+            Guid iid = typeof(IDXGIFactory1).GUID;
+            object o;
+            if (Native.CreateDXGIFactory1(ref iid, out o) < 0) return false;
+            var factory = (IDXGIFactory1)o;
+            try
+            {
+                IDXGIAdapter adapter;
+                for (uint a = 0; factory.EnumAdapters(a, out adapter) >= 0; a++)
+                {
+                    DXGI_ADAPTER_DESC ad;
+                    adapter.GetDesc(out ad);
+                    Marshal.ReleaseComObject(adapter);
+                    if (ad.VendorId == 0x10DE) return true;
+                }
+                return false;
+            }
+            finally { Marshal.ReleaseComObject(factory); }
+        }
+
         /// <summary>El monitor elegido o, si ya no esta conectado, el principal.</summary>
         public static MonitorInfo Find(string wanted)
         {
