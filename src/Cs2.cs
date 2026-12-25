@@ -19,11 +19,13 @@ namespace Clipeo
     {
         const string GameDir = @"steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg";
         const string CfgName = "gamestate_integration_clipeo.cfg";
+        const int MaxUnknown = 8;
 
         readonly string token;
         readonly Cs2Plays plays;
         TcpListener server;
         long lastPost;
+        readonly List<TcpClient> unknown = new List<TcpClient>(); // conexiones que todavia no dieron la clave
 
         public string Problem { get; private set; }
         public bool CfgChanged { get; private set; } // CS2 solo lee el archivo al arrancar
@@ -128,13 +130,24 @@ namespace Clipeo
                 TcpClient c;
                 try { c = server.AcceptTcpClient(); }
                 catch (Exception) { return; } // cerrado al salir
-                ThreadPool.QueueUserWorkItem(delegate { using (c) try { Serve(c); } catch (Exception) { } });
+                // Hilo propio, no el pool: ahi se guardan los clips, y otro programa que abra muchas conexiones los frenaria.
+                lock (unknown)
+                {
+                    unknown.Add(c);
+                    if (unknown.Count > MaxUnknown) { unknown[0].Close(); unknown.RemoveAt(0); } // la mas vieja: la nueva puede ser CS2
+                }
+                new Thread(delegate()
+                {
+                    try { using (c) Serve(c); }
+                    catch (Exception) { }
+                    finally { lock (unknown) unknown.Remove(c); }
+                }) { IsBackground = true, Name = "cs2 aviso" }.Start();
             }
         }
 
         void Serve(TcpClient c)
         {
-            c.ReceiveTimeout = 60000; c.SendTimeout = 2000; c.NoDelay = true;
+            c.ReceiveTimeout = 5000; c.SendTimeout = 2000; c.NoDelay = true;
             var s = new BufferedStream(c.GetStream(), 16384);
             while (true)
             {
@@ -159,6 +172,8 @@ namespace Clipeo
                 Send(c, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
                 var j = Json.Parse(Encoding.UTF8.GetString(body));
                 if (Json.Str(j, "auth", "token") != token) continue; // no viene de nuestro archivo
+                lock (unknown) unknown.Remove(c);
+                c.ReceiveTimeout = 60000; // es CS2: puede pasar un rato entre avisos
                 Interlocked.Exchange(ref lastPost, now);
                 plays.Update(j, now);
             }
