@@ -31,6 +31,8 @@ Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. 
 
 Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si otro programa ya usa esa tecla, la primera vez elige otra y la ves en la ventana.
 
+**Ver último clip**, en la ventana y en el menú del ícono, lo abre con el reproductor que uses en Windows.
+
 Podés configurar:
 
 - los segundos hacia atrás, la resolución, los FPS, los Mbps y el códec;

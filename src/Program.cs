@@ -71,6 +71,7 @@ namespace Clipeo
         string gameName;
         long lastSave;           // hora del ultimo clip pedido a mano
         int storing, uncopied;   // clips en marcha, y los que aun no han tomado su parte del bufer
+        volatile string lastClip; // el ultimo guardado desde que se abrio Clipeo
         readonly ManualResetEvent hurry = new ManualResetEvent(false);
         readonly Cs2Plays plays = new Cs2Plays();
         Cs2Listener cs2;
@@ -100,6 +101,7 @@ namespace Clipeo
             pauseItem.Click += delegate { TogglePause(); };
             menu.Items.Add(saveItem);
             menu.Items.Add("Ajustes", null, delegate { ShowWindow(); });
+            menu.Items.Add("Ver último clip", null, delegate { ShowLastClip(); });
             menu.Items.Add("Abrir carpeta de clips", null, delegate { OpenFolder(); });
             menu.Items.Add(pauseItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -422,6 +424,7 @@ namespace Clipeo
                 Action copied = delegate { if (Interlocked.Exchange(ref held, 0) == 1) Interlocked.Decrement(ref uncopied); };
                 try { file = r.SaveClip(from, to, label, Path.Combine(Game.FolderFor(c.Folder, game), sub), c, copied, why => moved = why); }
                 catch (Exception e) { err = e.Message; }
+                if (file != null) lastClip = file;
                 copied();
                 Interlocked.Decrement(ref storing);
                 string mute = r.SoundProblem;
@@ -438,6 +441,45 @@ namespace Clipeo
         {
             try { Directory.CreateDirectory(Config.Folder); Process.Start("explorer.exe", "\"" + Config.Folder + "\""); }
             catch (Exception e) { Toast.Show("No puedo abrir la carpeta", e.Message, false, false); }
+        }
+
+        /// <summary>Abre el ultimo clip con el programa que Windows tenga para los .mp4.</summary>
+        public void ShowLastClip()
+        {
+            string root = Config.Folder;
+            ThreadPool.QueueUserWorkItem(delegate // el disco puede estar dormido, o haber miles de clips
+            {
+                // Si se acaba de pedir uno se espera a que termine, para no abrir el anterior.
+                for (int i = 0; i < 100 && Thread.VolatileRead(ref storing) > 0; i++) Thread.Sleep(50);
+                string file = lastClip, when = "";
+                if (file == null || !File.Exists(file)) { file = null; FindNewest(root, 2, ref file, ref when); }
+                Post(delegate
+                {
+                    if (file == null) { Toast.Show("Todavía no hay clips para ver", root, false, false); return; }
+                    try { using (Process.Start(file)) { } }
+                    catch (Exception e) { Toast.Show("No puedo abrir el clip", e.Message, false, false); }
+                });
+            });
+        }
+
+        static readonly Regex ClipDate = new Regex(@" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)( \(\d+\))?\.mp4$", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// El clip mas nuevo de la carpeta, por la fecha del nombre: la del archivo cambia al copiarlo, y puede haber otros videos.
+        /// Los clips estan como mucho en juego\jugada: no se busca mas adentro, por si se eligio un disco entero.
+        /// </summary>
+        static void FindNewest(string dir, int levels, ref string best, ref string when)
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(dir, "*.mp4"))
+                {
+                    Match m = ClipDate.Match(f);
+                    if (m.Success && string.CompareOrdinal(m.Groups[1].Value, when) > 0) { when = m.Groups[1].Value; best = f; }
+                }
+                if (levels > 0) foreach (string d in Directory.GetDirectories(dir)) FindNewest(d, levels - 1, ref best, ref when);
+            }
+            catch (Exception) { } // sin permiso, o borrada mientras se busca
         }
 
         // ---- Ventana ----

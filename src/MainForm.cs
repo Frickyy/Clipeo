@@ -12,7 +12,7 @@ namespace Clipeo
         bool loading;
 
         readonly Btn save = new Btn("") { Primary = true, Font = Theme.Big };
-        readonly Btn pause = new Btn(""), apply = new Btn("Aplicar cambios") { Primary = true };
+        readonly Btn pause = new Btn(""), last = new Btn("Ver último clip"), apply = new Btn("Aplicar cambios") { Primary = true };
         readonly Label status = new Label(), buffer = new Label(), estimate = new Label(), folder = new Label(), note = new Label(),
             secText = new Label();
         readonly Slider secSlider = new Slider(new[] { 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800 });
@@ -128,9 +128,10 @@ namespace Clipeo
             Put(this, top, 16, 16, 788, 84);
             Put(top, save, 16, 16, 330, 52);
             status.Font = Theme.Bold;
-            Put(top, status, 364, 16, 290, 26);
-            Put(top, buffer, 364, 42, 290, 26);
-            Put(top, pause, 672, 24, 100, 36);
+            Put(top, status, 364, 16, 280, 26);
+            Put(top, buffer, 364, 42, 280, 26);
+            Put(top, pause, 656, 10, 116, 30);
+            Put(top, last, 656, 44, 116, 30);
 
             // ---- Duracion ----
             var dur = new Card("Cuánto tiempo hacia atrás");
@@ -226,6 +227,7 @@ namespace Clipeo
             // ---- Eventos ----
             save.Click += delegate { app.SaveClip(); };
             pause.Click += delegate { app.TogglePause(); };
+            last.Click += delegate { app.ShowLastClip(); };
             apply.Click += delegate { Apply(); };
             secSlider.Changed += delegate { secBox.Value = secSlider.Value; Edited(); };
             secBox.Changed += delegate { secSlider.Value = secBox.Value; Edited(); };
