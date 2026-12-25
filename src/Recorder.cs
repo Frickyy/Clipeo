@@ -233,9 +233,7 @@ namespace Clipeo
         string BuildArgs(MonitorInfo m, string pipe, out string key)
         {
             int w = m.Width, h = m.Height;
-            bool scale = cfg.Height > 0 && cfg.Height < m.Height;
-            if (scale) { h = cfg.Height; w = (int)Math.Round(m.Width * (double)h / m.Height / 2) * 2; }
-            w &= ~1; h &= ~1;
+            bool scale = Fit(cfg, ref w, ref h);
             string cursor = cfg.Cursor ? "1" : "0";
 
             // Nativa: Desktop Duplication (lo mas barato). Reducida: Windows Graphics Capture, que escala en la GPU.
@@ -387,6 +385,18 @@ namespace Clipeo
             s = s.Trim();
             int i = s.IndexOf('\n');
             return i < 0 ? s : s.Substring(0, i).Trim();
+        }
+
+        /// <summary>
+        /// Pasa el tamano de la pantalla al que se va a grabar. Devuelve true si hay que achicar: porque se eligio una resolucion
+        /// menor, o porque las placas no codifican H.264 de mas de 4096 pixeles de lado (HEVC llega a 8192).
+        /// </summary>
+        public static bool Fit(Config c, ref int w, ref int h)
+        {
+            double k = Math.Min(c.Height > 0 ? c.Height / (double)h : 1, (c.Codec == "hevc" ? 8192.0 : 4096.0) / Math.Max(w, h));
+            if (k >= 1) { w &= ~1; h &= ~1; return false; }
+            w = (int)Math.Round(w * k / 2) * 2; h = (int)Math.Round(h * k) & ~1;
+            return true;
         }
 
         /// <summary>Rivales que quedaban cuando el jugador se quedo solo en esa ronda, o 0 si no paso.</summary>

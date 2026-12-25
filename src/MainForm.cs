@@ -195,12 +195,17 @@ namespace Clipeo
             foreach (int f in new[] { 30, 60, 90, 120, 144 }) fps.Add(f + " fps", f);
             if (!fps.Has(app.Config.Fps)) fps.Add(app.Config.Fps + " fps", app.Config.Fps);
             codec.Add("H.264 (más compatible)", "h264");
-            codec.Add("HEVC / H.265 (más calidad)", "hevc");
+            codec.Add("HEVC (puede pedir una extensión)", "hevc");
             foreach (int k in new[] { 96, 128, 160, 192, 256, 320 }) aac.Add(k + " kbps", k);
             if (!aac.Has(app.Config.AudioKbps)) aac.Add(app.Config.AudioKbps + " kbps", app.Config.AudioKbps);
             monitor.Add("Principal", "");
             int n = 1;
-            foreach (var m in MonitorInfo.All()) monitor.Add("Pantalla " + n++ + " (" + m.Width + "×" + m.Height + ")", m.Id);
+            foreach (var m in MonitorInfo.All())
+            {
+                monitor.Add("Pantalla " + n++ + " (" + m.Width + "×" + m.Height + ")", m.Id);
+                sizes[m.Id] = new Size(m.Width, m.Height);
+                if (m.IsPrimary) sizes[""] = sizes[m.Id];
+            }
             if (!monitor.Has(app.Config.Monitor)) monitor.Add("Pantalla desconectada", app.Config.Monitor);
             FillDevices(pcDevice, true, app.Config.PcDevice);
             FillDevices(micDevice, false, app.Config.MicDevice);
@@ -323,7 +328,21 @@ namespace Clipeo
 
             apply.Enabled = true;
             note.ForeColor = Theme.Dim;
-            note.Text = app.Config.NeedsRestart(cfg) ? "Al aplicar, el búfer actual se vacía y empieza de nuevo." : "";
+            note.Text = cfg.Codec == "hevc" ? "Para ver clips en HEVC, Windows puede pedir una extensión paga. Mejora la imagen solo con pocos Mbps."
+                : TooWide() ? "H.264 llega a 4096 píxeles de ancho: esta pantalla se graba achicada. HEVC la graba entera."
+                : app.Config.NeedsRestart(cfg) ? "Al aplicar, el búfer actual se vacía y empieza de nuevo." : "";
+        }
+
+        readonly System.Collections.Generic.Dictionary<string, Size> sizes = new System.Collections.Generic.Dictionary<string, Size>(); // de cada pantalla
+
+        /// <summary>La pantalla elegida no entra entera en H.264.</summary>
+        bool TooWide()
+        {
+            Size s;
+            if (!sizes.TryGetValue(cfg.Monitor, out s)) return false;
+            int w = s.Width, h = s.Height;
+            Recorder.Fit(cfg, ref w, ref h);
+            return h < (cfg.Height > 0 ? Math.Min(cfg.Height, s.Height) : s.Height) - 1;
         }
 
         double Ram(int seconds, int tracks) { return cfg.Mbps * 1.04 * (seconds + 3) / 8 + tracks * 0.192 * (seconds + 5); }
