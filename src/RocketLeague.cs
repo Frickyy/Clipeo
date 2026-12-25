@@ -16,6 +16,9 @@ namespace Clipeo
     {
         public const string GameName = "Rocket League";
 
+        /// <summary>Si no se puede leer el manifiesto de la tienda, el nombre es el de la carpeta: "rocketleague".</summary>
+        public static bool IsIt(string game) { return game != null && game.Replace(" ", "").Equals("RocketLeague", StringComparison.OrdinalIgnoreCase); }
+
         readonly RocketPlays plays;
         readonly string dir; // Documentos\My Games\Rocket League\TAGame
         readonly int port;

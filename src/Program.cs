@@ -313,7 +313,7 @@ namespace Clipeo
             if (g != null) { gameName = g; lastGame = DateTime.UtcNow; gameActive = true; }
             // Margen para hacer Alt+Tab sin perder el bufer.
             else if (gameActive && (DateTime.UtcNow - lastGame).TotalSeconds > 60) gameActive = false;
-            if (rocket != null) rocket.SetActive(gameActive && gameName == RocketLeague.GameName);
+            if (rocket != null) rocket.SetActive(gameActive && RocketLeague.IsIt(gameName));
             if (gameActive != before && Config.GameOnly) Update();
         }
 
