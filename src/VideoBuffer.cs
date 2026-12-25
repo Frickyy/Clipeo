@@ -63,7 +63,17 @@ namespace Clipeo
             }
         }
 
-        public void EndSession() { lock (sync) { Settle(); if (session != null) session.Ended = true; } }
+        /// <summary>Con "still", la pantalla estuvo quieta hasta ahora: la ultima imagen vale hasta este momento.</summary>
+        public void EndSession(bool still = false)
+        {
+            lock (sync)
+            {
+                Settle();
+                if (session == null || session.Ended) return;
+                if (still && cur != null) cur.LastPts = Math.Max(cur.LastPts, Clock.Now - session.Offset);
+                session.Ended = true;
+            }
+        }
 
         /// <summary>Un fotograma se da por entero al empezar el siguiente. Con la pantalla quieta, cuando hace rato que no llega nada.</summary>
         void Settle()
