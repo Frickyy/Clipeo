@@ -239,7 +239,8 @@ namespace Clipeo
             }
             else
             {
-                filter += ",hwdownload,format=bgra,format=yuv420p";
+                // Sin decir la matriz, ffmpeg usa BT.601 y no lo anota: los reproductores suponen BT.709 y los colores salen corridos.
+                filter += ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
                 // Sin "zerolatency" entrega la imagen 200 a 450 ms tarde, y como se anota al llegar, el sonido quedaria adelantado.
                 // Siempre H.264: HEVC en el procesador gasta 5 nucleos.
                 codec = "h264";
