@@ -67,3 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 ```
 
 `comparar.ps1` mide el consumo de Clipeo y de Medal al mismo tiempo.
+
+## Licencia
+
+El código de Clipeo es libre, con licencia [MIT](LICENSE). El modelo `voz.onnx` no es parte de esa licencia: es de WeSpeaker, que lo publica con [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
