@@ -39,6 +39,8 @@ Podés configurar:
 
 Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264** si querés que se vean en cualquier PC: HEVC puede pedir una extensión paga.
 
+Si la carpeta elegida no se puede usar (disco lleno o desconectado, sin permiso), el clip va a `Videos\Clipeo` y un aviso dice por qué. Con el ícono junto al reloj en gris, Clipeo no está grabando.
+
 ## Clips automáticos en Counter-Strike 2
 
 Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, cada jugada en su carpeta. Elegís cuáles, y cuántos segundos agregar antes y después.
