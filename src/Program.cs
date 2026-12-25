@@ -68,7 +68,7 @@ namespace Clipeo
         bool locked, gameActive, hotkeyOk;
         DateTime lastGame;
         string gameName;
-        int saving;
+        long lastSave;           // hora del ultimo clip pedido a mano
         int storing, uncopied;   // clips en marcha, y los que aun no han tomado su parte del bufer
         readonly ManualResetEvent hurry = new ManualResetEvent(false);
         readonly Cs2Plays plays = new Cs2Plays();
@@ -130,7 +130,8 @@ namespace Clipeo
         }
 
         // ---- Estado ----
-        public bool CanSave { get { return rec != null && rec.Running; } }
+        /// <summary>Aunque la captura se este reiniciando (Alt+Tab, pantalla completa...), lo grabado hasta ahi se puede guardar.</summary>
+        public bool CanSave { get { return rec != null && (rec.Running || rec.Has(Clock.Now - Config.Seconds * Clock.Second)); } }
         public bool HasError { get { return rec != null && !rec.Running && (rec.Error != null || Ffmpeg.Path == null); } }
         public string StatusText
         {
@@ -338,12 +339,13 @@ namespace Clipeo
             long now = Clock.Now;
             Recorder r = rec;
             Config c = Config;
-            if (r == null || !r.Running) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
-            if (Interlocked.CompareExchange(ref saving, 1, 0) != 0) return; // ya hay uno guardandose
+            if (!CanSave) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
+            if (now - lastSave < 2 * Clock.Second) return; // doble pulsacion; que haya otro guardandose no impide pedir uno nuevo
+            lastSave = now;
             string game = GameInClip() ?? "Desktop";
             // En CS2 las jugadas automaticas tienen sus carpetas; los manuales van aparte.
             string sub = game == "Counter-Strike 2" ? "Clips manuales" : "";
-            Store(r, c, now - c.Seconds * Clock.Second, now, "Clip", game, sub, delegate { Interlocked.Exchange(ref saving, 0); });
+            Store(r, c, now - c.Seconds * Clock.Second, now, "Clip", game, sub);
         }
 
         /// <summary>Carpeta de la jugada. Si el clip tiene varias, manda la mas importante.</summary>
@@ -365,7 +367,7 @@ namespace Clipeo
             {
                 long start = 0;
                 int rivals = 0;
-                try { if (r != null && r.Running) rivals = r.FindClutch(from, alive, ct, out start); }
+                try { if (r != null) rivals = r.FindClutch(from, alive, ct, out start); }
                 catch (Exception) { rivals = 0; }
                 done(rivals, start);
             });
@@ -373,10 +375,10 @@ namespace Clipeo
 
         void SavePlay(string label, long from, long to)
         {
-            if (rec != null && rec.Running) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label), delegate { });
+            if (rec != null) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label)); // si no se puede, avisa
         }
 
-        void Store(Recorder r, Config c, long from, long to, string label, string game, string sub, Action done)
+        void Store(Recorder r, Config c, long from, long to, string label, string game, string sub)
         {
             Interlocked.Increment(ref storing);
             Interlocked.Increment(ref uncopied);
@@ -392,11 +394,10 @@ namespace Clipeo
                 catch (Exception e) { err = e.Message; }
                 copied();
                 Interlocked.Decrement(ref storing);
-                done();
                 Post(delegate
                 {
                     if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file), true, c.Sound);
-                    else Toast.Show("No se pudo guardar el clip", err, false, c.Sound);
+                    else Toast.Show("No se pudo guardar: " + label, err, false, c.Sound);
                 });
             });
         }

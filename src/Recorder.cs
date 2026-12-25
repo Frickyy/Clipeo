@@ -86,6 +86,7 @@ namespace Clipeo
         }
 
         public double BufferedSeconds { get { return video.BufferedSeconds; } }
+        public bool Has(long from) { return video.Has(from); }
         public long Bytes { get { return video.Bytes + (pc == null ? 0 : pc.Bytes) + (mic == null ? 0 : mic.Bytes); } }
 
         public void Start()

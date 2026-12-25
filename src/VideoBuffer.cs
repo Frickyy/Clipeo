@@ -92,6 +92,12 @@ namespace Clipeo
             }
         }
 
+        /// <summary>Hay imagen de ese momento en adelante, aunque ahora mismo no este llegando.</summary>
+        public bool Has(long from)
+        {
+            lock (sync) return gops.Count > 0 && (gops.Last.Value.End > from || !gops.Last.Value.S.Ended);
+        }
+
         public void Feed(byte[] data, int n, long now)
         {
             lock (sync)
