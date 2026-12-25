@@ -40,7 +40,7 @@ namespace Clipeo
             this.plays = plays; this.dir = dir;
             try
             {
-                if (!File.Exists(IniPath(dir))) { Problem = "No encuentro Rocket League. Ábrelo una vez y reinicia Clipeo."; return; }
+                if (!File.Exists(IniPath(dir))) { Problem = "No encuentro Rocket League. Abrilo una vez y reiniciá Clipeo."; return; }
                 bool changed;
                 port = SetUp(dir, true, out changed);
                 IniChanged = changed;

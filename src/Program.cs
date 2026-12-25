@@ -108,7 +108,7 @@ namespace Clipeo
             menu.Items.Add("Abrir carpeta de clips", null, delegate { OpenFolder(); });
             menu.Items.Add(pauseItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Buscar versión nueva (tienes la " + Clipeo.Update.Text(Clipeo.Update.Mine) + ")", null, delegate { CheckUpdate(); });
+            menu.Items.Add("Buscar versión nueva (tenés la " + Clipeo.Update.Text(Clipeo.Update.Mine) + ")", null, delegate { CheckUpdate(); });
             menu.Items.Add("Salir", null, delegate { Exit(); });
             foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
             menu.Opening += delegate
@@ -132,7 +132,7 @@ namespace Clipeo
                 try { Config.Save(); } catch (Exception) { }
             }
             if (!hotkeyOk)
-                Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
+                Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elegí otro en Ajustes.", false, false);
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, "Counter-Strike 2", PlayFolder(label), from, to); });
             plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
             rocketPlays.Found = (label, sub, from, to) => Post(delegate { SavePlay(label, RocketLeague.GameName, sub, from, to); });
@@ -175,7 +175,7 @@ namespace Clipeo
             get
             {
                 if (rec == null) return "No se está capturando nada";
-                if (Ffmpeg.Path == null) return "Cópialo junto a Clipeo.exe";
+                if (Ffmpeg.Path == null) return "Copialo junto a Clipeo.exe";
                 if (HasError) return rec.Error;
                 if (SoundProblem != null) return SoundProblem;
                 int s = (int)Math.Min(Config.Seconds, rec.BufferedSeconds);
@@ -291,7 +291,7 @@ namespace Clipeo
             get
             {
                 if (!Config.Voice) return "Desactivado";
-                if (Config.Phrases == "") return "Elige al menos una frase";
+                if (Config.Phrases == "") return "Elegí al menos una frase";
                 if (voice == null) return "En espera: no se está grabando";
                 if (voice.Problem != null) return voice.Problem;
                 if (Config.OnlyMe && !File.Exists(SpeakerModel.FilePath)) return "Falta el archivo voz.onnx junto a Clipeo.exe";
@@ -320,7 +320,7 @@ namespace Clipeo
                 if (cs2.Problem != null) return cs2.Problem;
                 if (cs2.Connected && plays.InWorkshop) return "Mapa del workshop: sin clips automáticos";
                 if (cs2.Connected) return "Conectado a Counter-Strike 2";
-                return cfgWritten ? "Listo. Si CS2 ya estaba abierto, reinícialo una vez." : "Esperando a Counter-Strike 2";
+                return cfgWritten ? "Listo. Si CS2 ya estaba abierto, reinicialo una vez." : "Esperando a Counter-Strike 2";
             }
         }
 
@@ -341,7 +341,7 @@ namespace Clipeo
                 if (rocket == null) return "";
                 if (rocket.Problem != null) return rocket.Problem;
                 if (rocket.Connected) return rocketPlays.KnowsMe ? "Conectado: guarda tus goles y atajadas épicas" : "Conectado. Esperando una partida en línea";
-                return iniWritten ? "Listo. Si el juego ya estaba abierto, reinícialo una vez." : "Esperando a Rocket League";
+                return iniWritten ? "Listo. Si el juego ya estaba abierto, reinicialo una vez." : "Esperando a Rocket League";
             }
         }
 
@@ -377,7 +377,7 @@ namespace Clipeo
             try { Directory.CreateDirectory(c.Folder); }
             catch (Exception e) { return "No puedo usar esa carpeta: " + e.Message; }
             hotkeyOk = RegisterKey(c.Hotkey);
-            string busy = hotkeyOk ? null : "El atajo " + Config.HotkeyText(c.Hotkey) + " lo usa otro programa. Elige otro.";
+            string busy = hotkeyOk ? null : "El atajo " + Config.HotkeyText(c.Hotkey) + " lo usa otro programa. Elegí otro.";
             if (!hotkeyOk && c.Hotkey != Config.Hotkey)
             {
                 hotkeyOk = RegisterKey(Config.Hotkey);
@@ -399,7 +399,7 @@ namespace Clipeo
             Update();
 
             try { c.Save(); if (Config.AutoStart != autoStart) Config.AutoStart = autoStart; }
-            catch (Exception e) { return "Aplicado, pero no he podido guardar los ajustes: " + e.Message; }
+            catch (Exception e) { return "Aplicado, pero no pude guardar los ajustes: " + e.Message; }
             return busy; // el resto de cambios ya esta aplicado
         }
 
@@ -417,7 +417,7 @@ namespace Clipeo
             long now = Clock.Now;
             Recorder r = rec;
             Config c = Config;
-            if (!CanSave) { Toast.Show("No se ha guardado ningún clip", StatusText, false, c.Sound); return; }
+            if (!CanSave) { Toast.Show("No se guardó ningún clip", StatusText, false, c.Sound); return; }
             if (now - lastSave < 2 * Clock.Second) return; // doble pulsacion; que haya otro guardandose no impide pedir uno nuevo
             lastSave = now;
             string game = GameInClip() ?? "Desktop";
@@ -538,7 +538,7 @@ namespace Clipeo
                 Post(delegate
                 {
                     if (err != null) { Toast.Show("No pude buscar la versión nueva", err, false, false); return; }
-                    if (last <= Clipeo.Update.Mine) { Toast.Show("Ya tienes la última versión", "Clipeo " + Clipeo.Update.Text(Clipeo.Update.Mine), true, false); return; }
+                    if (last <= Clipeo.Update.Mine) { Toast.Show("Ya tenés la última versión", "Clipeo " + Clipeo.Update.Text(Clipeo.Update.Mine), true, false); return; }
                     if (MessageBox.Show("Hay una versión nueva: Clipeo " + Clipeo.Update.Text(last) + ".\n¿Abrir la página de descarga?", "Clipeo",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
                     try { using (Process.Start(Clipeo.Update.Page)) { } }

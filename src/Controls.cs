@@ -360,7 +360,7 @@ namespace Clipeo
         {
             Theme.Fill(e.Graphics, new RectangleF(0, 0, Width - 1, Height - 1), Theme.S(6), Hot || listening ? Theme.FieldHot : Theme.Field);
             Theme.FocusRing(this, e.Graphics, Theme.S(6));
-            TextRenderer.DrawText(e.Graphics, listening ? "Pulsa las teclas…" : Config.HotkeyText(key), Font, ClientRectangle,
+            TextRenderer.DrawText(e.Graphics, listening ? "Apretá las teclas…" : Config.HotkeyText(key), Font, ClientRectangle,
                 listening ? Theme.Accent : Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }

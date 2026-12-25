@@ -147,7 +147,7 @@ namespace Clipeo
             for (int i = 0; i < 4; i++) Put(q, presets[i], 14 + i * 91, 40, 87, 32);
             Lbl(q, "Resolución", 14, 84, 100); Put(q, res, 120, 84, 254, 30);
             Lbl(q, "FPS", 14, 120, 100); Put(q, fps, 120, 120, 254, 30);
-            Lbl(q, "Bits de vídeo", 14, 156, 100); Put(q, rateSlider, 112, 156, 166, 30); Put(q, rateBox, 286, 156, 88, 30);
+            Lbl(q, "Bits de video", 14, 156, 100); Put(q, rateSlider, 112, 156, 166, 30); Put(q, rateBox, 286, 156, 88, 30);
             Lbl(q, "Códec", 14, 192, 100); Put(q, codec, 120, 192, 254, 30);
             Lbl(q, "Bits de audio", 14, 228, 100); Put(q, aac, 120, 228, 254, 30);
             estimate.Font = Theme.Small;
@@ -391,7 +391,7 @@ namespace Clipeo
         void RefreshStatus()
         {
             save.Text = "Guardar últimos " + Config.TimeText(app.Config.Seconds);
-            secText.Text = (app.HotkeyOk ? Config.HotkeyText(app.Config.Hotkey) + " guarda" : "Atajo ocupado: elige otro. Se guardan") + " los últimos " + Config.TimeText(cfg.Seconds) + ".";
+            secText.Text = (app.HotkeyOk ? Config.HotkeyText(app.Config.Hotkey) + " guarda" : "Atajo ocupado: elegí otro. Se guardan") + " los últimos " + Config.TimeText(cfg.Seconds) + ".";
             save.Enabled = app.CanSave;
             pause.Text = app.Paused ? "Reanudar" : "Pausar";
             status.Text = app.StatusText;
