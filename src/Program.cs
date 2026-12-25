@@ -74,6 +74,9 @@ namespace Clipeo
         readonly Cs2Plays plays = new Cs2Plays();
         Cs2Listener cs2;
         bool cfgWritten;
+        readonly RocketPlays rocketPlays = new RocketPlays();
+        RocketLeague rocket;
+        bool iniWritten;
         VoiceListener voice;
         VoiceProfile myVoice;
         bool teaching;
@@ -121,9 +124,11 @@ namespace Clipeo
                     if (hotkeyOk = RegisterKey(k)) { Config.Hotkey = k; break; }
             if (!hotkeyOk)
                 Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
-            plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
+            plays.Found = (label, from, to) => Post(delegate { SavePlay(label, "Counter-Strike 2", PlayFolder(label), from, to); });
             plays.RoundWon = (from, alive, ct, done) => Post(delegate { CheckClutch(from, alive, ct, done); });
+            rocketPlays.Found = (label, sub, from, to) => Post(delegate { SavePlay(label, RocketLeague.GameName, sub, from, to); });
             StartCs2();
+            StartRocket();
             gameTimer.Start();
             Update();
             tray.Visible = true;
@@ -182,7 +187,16 @@ namespace Clipeo
         /// <summary>Ronda competitiva entera (1:55 + 40 s de bomba = 155 s), los margenes elegidos y algo de holgura.</summary>
         public static int RoundSeconds(Config c) { return Math.Max(c.Seconds, 166 + c.Before + c.After); }
 
-        int KeepSeconds { get { return cs2 != null && cs2.Connected ? RoundSeconds(Config) : Config.Seconds; } }
+        int KeepSeconds
+        {
+            get
+            {
+                if (cs2 != null && cs2.Connected) return RoundSeconds(Config);
+                // La jugada se pide cuando acaba su margen final: tiene que seguir entera en el bufer.
+                if (rocket != null && rocket.Connected) return Math.Max(Config.Seconds, 2 * (Config.Before + Config.After) + 10);
+                return Config.Seconds;
+            }
+        }
 
         /// <summary>Solo se escucha mientras se graba: sin bufer no habria nada que guardar.</summary>
         void UpdateVoice()
@@ -268,15 +282,38 @@ namespace Clipeo
             }
         }
 
+        void StartRocket()
+        {
+            if (rocket != null) { rocket.Dispose(); rocket = null; }
+            rocketPlays.Configure(Config);
+            if (!Config.RocketClip) return;
+            rocket = new RocketLeague(rocketPlays, RocketLeague.DefaultDir);
+            iniWritten |= rocket.IniChanged;
+        }
+
+        public string RocketStatus
+        {
+            get
+            {
+                if (!Config.RocketClip) return "Desactivado";
+                if (rocket == null) return "";
+                if (rocket.Problem != null) return rocket.Problem;
+                if (rocket.Connected) return rocketPlays.KnowsMe ? "Conectado: guarda tus goles y atajadas épicas" : "Conectado. Esperando una partida en línea";
+                return iniWritten ? "Listo. Si el juego ya estaba abierto, reinícialo una vez." : "Esperando a Rocket League";
+            }
+        }
+
         void CheckGame()
         {
             plays.Tick();
+            rocketPlays.Tick(Clock.Now);
             if (rec != null) rec.SetSeconds(KeepSeconds);
             bool before = gameActive;
             string g = Game.Current();
             if (g != null) { gameName = g; lastGame = DateTime.UtcNow; gameActive = true; }
             // Margen para hacer Alt+Tab sin perder el bufer.
             else if (gameActive && (DateTime.UtcNow - lastGame).TotalSeconds > 60) gameActive = false;
+            if (rocket != null) rocket.SetActive(gameActive && gameName == RocketLeague.GameName);
             if (gameActive != before && Config.GameOnly) Update();
         }
 
@@ -303,10 +340,18 @@ namespace Clipeo
                 return busy;
             }
 
-            bool restart = Config.NeedsRestart(c), autoChanged = Config.AutoClip != c.AutoClip;
+            bool restart = Config.NeedsRestart(c), autoChanged = Config.AutoClip != c.AutoClip, rocketChanged = Config.RocketClip != c.RocketClip;
             Config = c;
             if (restart) StopRecorder(); else if (rec != null) rec.SetSeconds(KeepSeconds);
             if (autoChanged) StartCs2(); else plays.Configure(c, RoundSeconds(c));
+            if (rocketChanged)
+            {
+                bool changed;
+                // Al desactivarlo, el ajuste del juego vuelve a como estaba.
+                if (!c.RocketClip) try { RocketLeague.SetUp(RocketLeague.DefaultDir, false, out changed); } catch (Exception) { }
+                StartRocket();
+            }
+            else rocketPlays.Configure(c);
             Update();
 
             try { c.Save(); if (Config.AutoStart != autoStart) Config.AutoStart = autoStart; }
@@ -361,9 +406,9 @@ namespace Clipeo
             });
         }
 
-        void SavePlay(string label, long from, long to)
+        void SavePlay(string label, string game, string sub, long from, long to)
         {
-            if (rec != null && rec.Running) Store(rec, Config, from, to, label, "Counter-Strike 2", PlayFolder(label), delegate { });
+            if (rec != null && rec.Running) Store(rec, Config, from, to, label, game, sub, delegate { });
         }
 
         void Store(Recorder r, Config c, long from, long to, string label, string game, string sub, Action done)
@@ -473,6 +518,7 @@ namespace Clipeo
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             gameTimer.Dispose();
             if (cs2 != null) cs2.Dispose();
+            if (rocket != null) rocket.Dispose();
             Native.UnregisterHotKey(Handle, 1);
             tray.Visible = false;
             if (voice != null) voice.Dispose();

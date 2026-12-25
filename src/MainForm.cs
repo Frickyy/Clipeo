@@ -33,7 +33,8 @@ namespace Clipeo
         readonly Btn[] plays = { new Btn("Ace"), new Btn("4K"), new Btn("3K"), new Btn("Clutch"), new Btn("One tap"), new Btn("Cuchillo"), new Btn("Zeus") };
         static readonly string[] PlayKeys = { "ace", "4k", "3k", "clutch", "onetap", "cuchillo", "zeus" };
         readonly NumBox before = new NumBox(0, 30, "s antes"), after = new NumBox(0, 30, "s después");
-        readonly Label cs2Status = new Label();
+        readonly Label cs2Status = new Label(), rocketStatus = new Label();
+        readonly Toggle rocketClip = new Toggle("") { AccessibleName = "Clips automáticos en Rocket League" };
         readonly Toggle voice = new Toggle("") { AccessibleName = "Clips por voz" };
         readonly Btn[] phrases = Array.ConvertAll(VoiceListener.Names, n => new Btn("«" + n + "»"));
         readonly Btn onlyMe = new Btn("Solo mi voz"), teach = new Btn("Enseñar");
@@ -53,7 +54,7 @@ namespace Clipeo
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(820), S(786));
+            ClientSize = new Size(S(820), S(840));
             Build();
             LoadConfig();
             timer.Tick += delegate { RefreshStatus(); };
@@ -83,7 +84,7 @@ namespace Clipeo
 
         void Build()
         {
-            foreach (var l in new[] { status, buffer, estimate, folder, note, secText, cs2Status, voiceStatus })
+            foreach (var l in new[] { status, buffer, estimate, folder, note, secText, cs2Status, rocketStatus, voiceStatus })
             {
                 l.BackColor = Theme.Card; l.ForeColor = Theme.Dim; l.AutoEllipsis = true; l.UseMnemonic = false;
                 l.TextAlign = ContentAlignment.MiddleLeft;
@@ -147,9 +148,17 @@ namespace Clipeo
             Put(cs, before, 566, 46, 98, 30);
             Put(cs, after, 672, 46, 102, 30);
 
+            // ---- Jugadas de Rocket League ----
+            var rl = new Card("Clips automáticos en Rocket League");
+            Put(this, rl, 16, 634, 788, 42);
+            rocketStatus.TextAlign = ContentAlignment.MiddleRight;
+            Put(rl, rocketStatus, 300, 8, 426, 26);
+            Put(rl, rocketClip, 732, 6, 42, 30);
+            tips.SetToolTip(rocketClip, "Usa los segundos antes y después de Counter-Strike 2. Activa los avisos del juego en su archivo TAStatsAPI.ini.");
+
             // ---- Voz ----
             var vo = new Card("Guardar un clip al decir una frase");
-            Put(this, vo, 16, 634, 788, 90);
+            Put(this, vo, 16, 688, 788, 90);
             voiceStatus.TextAlign = ContentAlignment.MiddleRight;
             Put(vo, voiceStatus, 330, 8, 396, 26);
             Put(vo, voice, 732, 6, 42, 30);
@@ -159,13 +168,13 @@ namespace Clipeo
 
             // ---- Pie ----
             note.BackColor = Theme.Back;
-            Put(this, note, 18, 736, 366, 36);
+            Put(this, note, 18, 790, 366, 36);
             var donate = new Label { Text = "Donar", ForeColor = Theme.Dim, BackColor = Theme.Back, TextAlign = ContentAlignment.MiddleRight };
-            Put(this, donate, 384, 736, 56, 36);
+            Put(this, donate, 384, 790, 56, 36);
             Donate("Cafecito", "https://cafecito.app/Fricky", 446, 94);
             Donate("Ko-fi", "https://ko-fi.com/Frickyy", 546, 72);
             apply.BackColor = Theme.Back;
-            Put(this, apply, 634, 736, 170, 36);
+            Put(this, apply, 634, 790, 170, 36);
 
             // ---- Opciones ----
             foreach (int f in new[] { 30, 60, 90, 120, 144 }) fps.Add(f + " fps", f);
@@ -196,7 +205,7 @@ namespace Clipeo
             pcVolume.Changed += delegate { pcSlider.Value = pcVolume.Value; Edited(); };
             micSlider.Changed += delegate { micVolume.Value = micSlider.Value; Edited(); };
             micVolume.Changed += delegate { micSlider.Value = micVolume.Value; Edited(); };
-            foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, before, after, voice })
+            foreach (var w in new Widget[] { res, fps, codec, aac, monitor, pcDevice, micDevice, pcAudio, mic, cursor, games, sound, hotkey, auto, autoClip, rocketClip, before, after, voice })
                 w.Changed += delegate { Edited(); };
             for (int i = 0; i < 4; i++)
             {
@@ -229,7 +238,7 @@ namespace Clipeo
         void Donate(string name, string url, int x, int w)
         {
             var b = new Btn(name) { BackColor = Theme.Back, AccessibleName = "Donar con " + name };
-            Put(this, b, x, 736, w, 36);
+            Put(this, b, x, 790, w, 36);
             tips.SetToolTip(b, "Apoyar Clipeo: abre " + url.Substring(8) + " en el navegador");
             b.Click += delegate
             {
@@ -256,7 +265,7 @@ namespace Clipeo
             pcVolume.Value = pcSlider.Value = cfg.PcVolume; micVolume.Value = micSlider.Value = cfg.MicVolume;
             pcAudio.On = cfg.PcAudio; mic.On = cfg.Mic; cursor.On = cfg.Cursor; games.On = cfg.GameOnly; sound.On = cfg.Sound;
             auto.On = Config.AutoStart;
-            autoClip.On = cfg.AutoClip; before.Value = cfg.Before; after.Value = cfg.After;
+            autoClip.On = cfg.AutoClip; rocketClip.On = cfg.RocketClip; before.Value = cfg.Before; after.Value = cfg.After;
             for (int i = 0; i < plays.Length; i++) plays[i].Selected = Array.IndexOf(cfg.Plays.Split(','), PlayKeys[i]) >= 0;
             voice.On = cfg.Voice; onlyMe.Selected = cfg.OnlyMe;
             for (int i = 0; i < phrases.Length; i++) phrases[i].Selected = Array.IndexOf(cfg.Phrases.Split(','), VoiceListener.Keys[i]) >= 0;
@@ -278,7 +287,7 @@ namespace Clipeo
             cfg.PcVolume = pcVolume.Value; cfg.MicVolume = micVolume.Value;
             pcSlider.Enabled = pcVolume.Enabled = cfg.PcAudio; micSlider.Enabled = micVolume.Enabled = cfg.Mic;
             cfg.Hotkey = hotkey.Key;
-            cfg.AutoClip = autoClip.On; cfg.Before = before.Value; cfg.After = after.Value;
+            cfg.AutoClip = autoClip.On; cfg.RocketClip = rocketClip.On; cfg.Before = before.Value; cfg.After = after.Value;
             var on = new System.Collections.Generic.List<string>();
             for (int i = 0; i < plays.Length; i++) { if (plays[i].Selected) on.Add(PlayKeys[i]); plays[i].Enabled = cfg.AutoClip; }
             cfg.Plays = string.Join(",", on.ToArray());
@@ -332,6 +341,7 @@ namespace Clipeo
             status.ForeColor = app.HasError ? Theme.Accent : app.CanSave ? Theme.Ok : Theme.Dim;
             buffer.Text = app.BufferText;
             cs2Status.Text = app.Cs2Status;
+            rocketStatus.Text = app.RocketStatus;
             voiceStatus.Text = app.VoiceStatus;
         }
     }

@@ -28,6 +28,7 @@ namespace Clipeo
         public bool AutoClip = true;      // jugadas de CS2
         public string Plays = "ace,4k,3k,clutch,onetap,cuchillo,zeus";
         public int Before = 7, After = 3; // margen de las jugadas, en segundos
+        public bool RocketClip = false;   // goles de Rocket League; apagado porque cambia un ajuste del juego
         public bool Voice = false;        // clip al decir una frase
         public bool OnlyMe = false;       // solo con la voz de huella.txt
         public string Phrases = "that,eso,clip,clipeo,saca";
@@ -80,6 +81,7 @@ namespace Clipeo
                     case "cs2_jugadas": c.Plays = v; break;
                     case "cs2_antes": c.Before = Clamp(n, 0, 30); break;
                     case "cs2_despues": c.After = Clamp(n, 0, 30); break;
+                    case "rocket_auto": c.RocketClip = n == 1; break;
                     case "voz": c.Voice = n == 1; break;
                     case "voz_propia": c.OnlyMe = n == 1; break;
                     case "voz_frases": c.Phrases = v; break;
@@ -114,6 +116,7 @@ namespace Clipeo
             l.Add("cs2_jugadas=" + Plays);
             l.Add("cs2_antes=" + Before);
             l.Add("cs2_despues=" + After);
+            l.Add("rocket_auto=" + (RocketClip ? 1 : 0));
             l.Add("voz=" + (Voice ? 1 : 0));
             l.Add("voz_propia=" + (OnlyMe ? 1 : 0));
             l.Add("voz_frases=" + Phrases);
