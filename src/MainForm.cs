@@ -329,6 +329,7 @@ namespace Clipeo
             save.Enabled = app.CanSave;
             pause.Text = app.Paused ? "Reanudar" : "Pausar";
             status.Text = app.StatusText;
+            if (tips.GetToolTip(status) != app.StatusDetail) tips.SetToolTip(status, app.StatusDetail);
             status.ForeColor = app.HasError ? Theme.Accent : app.CanSave ? Theme.Ok : Theme.Dim;
             buffer.Text = app.BufferText;
             cs2Status.Text = app.Cs2Status;

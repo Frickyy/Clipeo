@@ -15,6 +15,18 @@ Guarda los últimos segundos de tu partida en un `.mp4` con una tecla, como Meda
 
 Si Clipeo dice que no encuentra ffmpeg, reiniciá la PC o copiá `ffmpeg.exe` en la misma carpeta que `Clipeo.exe`.
 
+### Si dice «Grabando con el procesador»
+
+Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. Si la placa es de otra marca o no puede, graba igual con el procesador, pero usa más de un núcleo. Dejá el mouse sobre ese texto para ver el motivo.
+
+- **NVIDIA RTX y GTX 16:** actualizá el controlador. ffmpeg 9.1 pide el 610 o uno más nuevo.
+- **NVIDIA GTX 900 y 1000:** el último controlador que tienen es el 580, así que necesitan un ffmpeg anterior:
+
+  ```powershell
+  winget uninstall Gyan.FFmpeg
+  winget install Gyan.FFmpeg --version 8.1.1
+  ```
+
 ## Uso
 
 Clipeo queda junto al reloj de Windows. Apretá **F8** para guardar un clip; si otro programa ya usa esa tecla, la primera vez elige otra y la ves en la ventana.

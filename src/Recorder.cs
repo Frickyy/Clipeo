@@ -61,11 +61,14 @@ namespace Clipeo
         readonly object procLock = new object();
         bool wgcOnly;
         volatile bool moved;      // la pantalla elegida ya no es la que se estaba grabando
-        int amd;                  // AMD: 0 = todo en la grafica, 1 = el procesador convierte la imagen, 2 = sin codificador de la grafica
-        bool encoderOk;           // con ese modo ya se ha grabado: los cortes posteriores no son culpa suya
+        uint vendor;              // fabricante de la grafica en uso
+        int plan;                 // quien codifica: 0 = la grafica, 1 = igual, pero el procesador convierte la imagen (AMD), 2 = el procesador
+        bool encoderOk;           // con ese plan ya se ha grabado: los cortes posteriores no son culpa suya
+        string encoderError;      // por que se dejo de usar la grafica
 
         public volatile bool Running;        // esta llegando video
         public volatile string Error;
+        public volatile string CpuReason;    // por que codifica el procesador, que gasta mas; null si lo hace la grafica
 
         public Recorder(Config c)
         {
@@ -139,9 +142,16 @@ namespace Clipeo
                 if (fails >= 2)
                 {
                     Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
-                    wgcOnly = !wgcOnly; // probar el otro metodo de captura
                     bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
-                    if (!wgcOnly && !encoderOk && !capture) amd = (amd + 1) % 3;
+                    bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
+                    // Si ffmpeg senala al codificador, cambiar de metodo de captura no arregla nada.
+                    if (!encoder || encoderOk) wgcOnly = !wgcOnly;
+                    if (!encoderOk && (encoder || !wgcOnly && !capture))
+                    {
+                        plan = plan == 0 && vendor != 0x1002 ? 2 : (plan + 1) % 3;
+                        encoderError = Error.Contains("Driver does not support") ? "el ffmpeg instalado pide un controlador de NVIDIA más nuevo."
+                            : Error.Substring(Error.IndexOf("] ") + 1).Trim(); // sin el "[h264_nvenc @ 0000...]"
+                    }
                 }
                 if (stop.WaitOne(Math.Min(10000, 200 + fails * 1000))) return;
             }
@@ -161,13 +171,14 @@ namespace Clipeo
                 : "gfxcapture=hmonitor=" + m.Handle + ":max_framerate=" + cfg.Fps + ":capture_cursor=" + cursor
                   + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic,fps=" + cfg.Fps;
 
-            string enc;
-            if (m.Vendor == 0x10DE)
+            if (m.Vendor != vendor) { vendor = m.Vendor; plan = 0; encoderOk = false; } // otra grafica: se empieza de nuevo
+            string enc, cpu = null;
+            if (m.Vendor == 0x10DE && plan < 2)
                 enc = cfg.Codec + "_nvenc -preset p4 -tune hq -rc vbr -delay 0";
-            else if (m.Vendor == 0x1002 && amd < 2)
+            else if (m.Vendor == 0x1002 && plan < 2)
             {
                 // El codificador de AMD no admite la imagen BGRA de la pantalla (SubmitInput, error 18): hay que pasarla a NV12.
-                filter += amd == 0
+                filter += plan == 0
                     ? ",vpp_amf=format=nv12:color_profile=bt709:in_color_range=full:out_color_range=studio"
                       + ":in_trc=bt709:out_trc=bt709:in_primaries=bt709:out_primaries=bt709"
                     : ",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=nv12";
@@ -178,7 +189,10 @@ namespace Clipeo
                 filter += ",hwdownload,format=bgra,format=yuv420p";
                 // Sin "zerolatency" entregan la imagen 200 a 450 ms tarde, y como se anota al llegar, el sonido quedaria adelantado.
                 enc = (cfg.Codec == "hevc" ? "libx265" : "libx264") + " -preset ultrafast -tune zerolatency";
+                cpu = m.Vendor == 0x10DE || m.Vendor == 0x1002 ? "La placa de video no pudo codificar: " + encoderError
+                    : "Clipeo solo codifica con placas de video NVIDIA o AMD, y esta pantalla usa otra.";
             }
+            CpuReason = cpu;
 
             key = cfg.Codec + " " + w + "x" + h + "@" + cfg.Fps + " " + m.Id; // no mezclar dos pantallas en un clip
             return "-hide_banner -loglevel error -nostdin -init_hw_device d3d11va=gpu:" + m.Adapter + " -filter_hw_device gpu"

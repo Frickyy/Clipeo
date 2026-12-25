@@ -138,9 +138,19 @@ namespace Clipeo
             {
                 if (Paused) return "En pausa";
                 if (rec == null) return Config.GameOnly ? "Esperando a un juego" : "Detenido";
+                if (rec.Running && rec.CpuReason != null) return "Grabando con el procesador" + (gameActive ? ": " + gameName : "");
                 if (rec.Running) return gameActive ? "Grabando: " + gameName : "Grabando en segundo plano";
                 if (Ffmpeg.Path == null) return "Falta ffmpeg.exe";
                 return rec.Error != null ? "Error al capturar" : "Iniciando…";
+            }
+        }
+        /// <summary>Lo que se ve al dejar el mouse sobre el estado, o "" si no hay nada que explicar.</summary>
+        public string StatusDetail
+        {
+            get
+            {
+                string why = rec != null && rec.Running ? rec.CpuReason : null;
+                return why == null ? "" : why + "\nGraba igual, pero gasta bastante más. En el README está cómo resolverlo.";
             }
         }
         public string BufferText
