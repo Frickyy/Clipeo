@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime;
 using System.Text;
 using System.Threading;
 
@@ -88,6 +89,28 @@ namespace Clipeo
         public double BufferedSeconds { get { return video.BufferedSeconds; } }
         public bool Has(long from) { return video.Has(from); }
         public long Bytes { get { return video.Bytes + (pc == null ? 0 : pc.Bytes) + (mic == null ? 0 : mic.Bytes); } }
+
+        long cleaned, most; // de lo soltado, lo ya limpiado; y lo maximo que estuvo en uso
+
+        /// <summary>
+        /// Con RAM de sobra, .NET puede tardar mas de una hora en devolver lo que el bufer va soltando: unos 40 MB por minuto,
+        /// y cientos de golpe al cerrar CS2. Se limpia al llegar a la cuarta parte de lo que esta en uso.
+        /// </summary>
+        void Clean()
+        {
+            long used = Bytes, loose = video.Loose + (pc == null ? 0 : pc.Loose) + (mic == null ? 0 : mic.Loose) - cleaned;
+            most = Math.Max(most, used);
+            if (loose < Math.Max(25000000, used / 4) || video.InUse) return;
+            cleaned += loose;
+            if (used < most / 2)
+            {
+                // Lo que queda esta salpicado entre lo libre: sin juntarlo, el espacio no vuelve a Windows. Lo hace en dos vueltas.
+                most = used;
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect();
+            }
+            GC.Collect();
+        }
 
         public void Start()
         {
@@ -249,6 +272,7 @@ namespace Clipeo
                     {
                         video.Feed(buf, n, Clock.Now);
                         if (!Running) { Running = true; Error = null; }
+                        Clean();
                     }
                     lock (log) return FirstLine(log.ToString());
                 }

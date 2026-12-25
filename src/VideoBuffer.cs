@@ -27,7 +27,7 @@ namespace Clipeo
 
     /// <summary>
     /// Bufer circular en RAM con el video ya comprimido (MPEG-TS). Reutiliza los bloques,
-    /// por lo que en regimen estable no reserva memoria nueva ni escribe en disco.
+    /// por lo que en regimen estable casi no reserva memoria nueva, y no escribe en disco.
     /// </summary>
     class VideoBuffer
     {
@@ -39,6 +39,7 @@ namespace Clipeo
         readonly Stack<byte[]> pool = new Stack<byte[]>();
         int pins;
         long blocks;
+        long loose;
 
         Session session;
         Gop cur;
@@ -48,6 +49,8 @@ namespace Clipeo
 
         public int KeepSeconds = 60;
         public long Bytes { get { return blocks * BlockSize; } }
+        public long Loose { get { return loose * BlockSize; } } // soltado desde el principio: le queda a .NET devolverlo
+        public bool InUse { get { return pins > 0; } }          // hay un clip guardandose
 
         public void BeginSession(string key)
         {
@@ -76,8 +79,9 @@ namespace Clipeo
             gops.RemoveFirst();
             blocks -= g.Blocks.Count;
             // Si hay un clip guardandose puede estar leyendo estos bloques: no se reciclan.
-            if (pins == 0)
-                foreach (var b in g.Blocks) if (pool.Count < 32) pool.Push(b);
+            if (pins == 0) foreach (var b in g.Blocks) pool.Push(b); else loose += g.Blocks.Count;
+            // Cada segundo pesa distinto: se guarda algo de reserva para el que sigue y se suelta el resto.
+            for (; pool.Count > 32 + blocks / 8; loose++) pool.Pop();
         }
 
         public double BufferedSeconds

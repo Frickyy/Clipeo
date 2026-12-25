@@ -22,12 +22,13 @@ namespace Clipeo
         readonly LinkedList<Chunk> chunks = new LinkedList<Chunk>();
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         Thread thread;
-        long bytes;
+        long bytes, loose;
 
         public int KeepSeconds = 60;
         public bool Keep = true;                 // false: solo para escuchar, no se guarda nada
         public volatile Action<byte[], int> Heard; // recibe todo lo capturado; null en los tramos de silencio
         public long Bytes { get { return bytes; } }
+        public long Loose { get { return loose; } } // soltado desde el principio
 
         public AudioCapture(bool loopback, string device) { this.loopback = loopback; this.device = device; }
 
@@ -180,6 +181,7 @@ namespace Clipeo
                 while (chunks.Count > 0 && chunks.First.Value.Time < limit)
                 {
                     bytes -= chunks.First.Value.Data.Length;
+                    loose += chunks.First.Value.Data.Length;
                     chunks.RemoveFirst();
                 }
         }
