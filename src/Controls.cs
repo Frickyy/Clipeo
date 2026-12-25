@@ -107,6 +107,20 @@ namespace Clipeo
         }
     }
 
+    /// <summary>Nombre de una seccion de la ventana. La que se ve va subrayada.</summary>
+    class Tab : Btn
+    {
+        public Tab(string text) : base(text) { BackColor = Theme.Back; Font = Theme.Bold; AccessibleRole = AccessibleRole.PageTab; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, 0, Width, Height - Theme.S(4)), Selected || Hot ? Theme.Text : Theme.Dim,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            if (Selected) Theme.Fill(e.Graphics, new RectangleF(0, Height - Theme.S(3), Width - 1, Theme.S(3)), Theme.S(1), Theme.Accent);
+            Theme.FocusRing(this, e.Graphics, Theme.S(7));
+        }
+    }
+
     class Toggle : Widget
     {
         bool on;

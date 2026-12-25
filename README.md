@@ -47,6 +47,8 @@ Podés configurar:
 - la salida de audio y el micrófono, cada uno con su volumen en los clips (de 0 a 200 %, sin cambiar el de Windows);
 - el atajo, la carpeta de los clips y el inicio con Windows.
 
+En la sección **Clips automáticos y voz** elegís qué se guarda solo: las jugadas de cada juego, con sus segundos, y las frases.
+
 Los clips van a una carpeta por juego, y los del escritorio a `Desktop`. Dejá el códec en **H.264**: se ve en cualquier PC. HEVC solo mejora la imagen con pocos Mbps (en 1080p a 60 FPS, con 12 o menos), y para verlo Windows puede pedir una extensión paga. La excepción son las pantallas de más de 4096 píxeles de ancho: con H.264 se graban achicadas a 4096, y con HEVC, enteras.
 
 Si la carpeta elegida no se puede usar (disco lleno o desconectado, sin permiso), el clip va a `Videos\Clipeo` y un aviso dice por qué. Con el ícono junto al reloj en gris, Clipeo no está grabando.
@@ -66,11 +68,23 @@ Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, ca
 
 ## Clips automáticos en Rocket League
 
-Guarda tus goles, hat-tricks y atajadas épicas de las partidas en línea. Viene apagado: se activa en la ventana y usa los mismos segundos de antes y después que Counter-Strike 2.
+Guarda tus jugadas de las partidas en línea. Viene apagado: se activa en la ventana, y ahí elegís cuáles y cuántos segundos agregar antes y después.
+
+| Jugada | Qué guarda | Carpeta |
+| --- | --- | --- |
+| Gol | todos tus goles | `Goles` |
+| Hat-trick | tu tercer gol del partido | `Goles` |
+| Tiempo extra | tu gol que define el partido en el tiempo extra | `Goles` |
+| Asistencia | tu pase que termina en gol de un compañero | `Asistencias` |
+| Atajada | todas tus atajadas | `Atajadas` |
+| Atajada épica | la que saca una pelota que ya entraba | `Atajadas` |
+| Demolición | cuando destruís a un rival | `Demoliciones` |
+
+De fábrica están elegidas Gol, Hat-trick, Tiempo extra y Atajada épica: las demás pueden pasar muchas veces por partido. Si hacés dos jugadas casi seguidas, van juntas en un clip.
 
 - Los avisos llegan por la [Stats API](https://www.rocketleague.com/en/developer/stats-api), el sistema oficial del juego, solo dentro de tu PC. Viene apagada: Clipeo la enciende cambiando `PacketSendRate` de 0 a 1 en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Al desactivar la función, lo vuelve a 0.
 - Si el juego estaba abierto al activarla, reinicialo una vez.
-- Los clips van a `Rocket League\Goles` y `Rocket League\Atajadas`. No guarda clips en entrenamiento ni en las repeticiones de los goles.
+- Las carpetas quedan dentro de `Rocket League`. No guarda clips en entrenamiento, contra bots ni en las repeticiones de los goles.
 
 ## Clips por voz
 

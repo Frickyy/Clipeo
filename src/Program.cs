@@ -235,7 +235,7 @@ namespace Clipeo
             {
                 if (cs2 != null && cs2.Connected) return RoundSeconds(Config);
                 // La jugada se pide cuando acaba su margen final: tiene que seguir entera en el bufer.
-                if (rocket != null && rocket.Connected) return Math.Max(Config.Seconds, 2 * (Config.Before + Config.After) + 10);
+                if (rocket != null && rocket.Connected) return RocketPlays.KeepSeconds(Config);
                 return Config.Seconds;
             }
         }
@@ -316,6 +316,7 @@ namespace Clipeo
             get
             {
                 if (!Config.AutoClip) return "Desactivado";
+                if (Config.Plays == "") return "Elegí al menos una jugada";
                 if (cs2 == null) return "";
                 if (cs2.Problem != null) return cs2.Problem;
                 if (cs2.Connected && plays.InWorkshop) return "Mapa del workshop: sin clips automáticos";
@@ -338,9 +339,10 @@ namespace Clipeo
             get
             {
                 if (!Config.RocketClip) return "Desactivado";
+                if (Config.RocketWanted == "") return "Elegí al menos una jugada";
                 if (rocket == null) return "";
                 if (rocket.Problem != null) return rocket.Problem;
-                if (rocket.Connected) return rocketPlays.KnowsMe ? "Conectado: guarda tus goles y atajadas épicas" : "Conectado. Esperando una partida en línea";
+                if (rocket.Connected) return rocketPlays.KnowsMe ? "Conectado: guarda las jugadas elegidas" : "Conectado. Esperando una partida en línea";
                 return iniWritten ? "Listo. Si el juego ya estaba abierto, reinicialo una vez." : "Esperando a Rocket League";
             }
         }
@@ -473,11 +475,11 @@ namespace Clipeo
                 if (file != null) lastClip = file;
                 copied();
                 Interlocked.Decrement(ref storing);
-                string mute = r.SoundProblem;
+                string mute = r.SoundProblem, saved = label == "Clip" ? "Clip guardado" : label + ": clip guardado";
                 Post(delegate
                 {
-                    if (moved != null) Toast.Show(label + " guardado en otra carpeta", moved + "\nEstá en " + Path.GetDirectoryName(file), false, c.Sound);
-                    else if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file) + (mute == null ? "" : "\n" + mute), true, c.Sound);
+                    if (moved != null) Toast.Show(saved + " en otra carpeta", moved + "\nEstá en " + Path.GetDirectoryName(file), false, c.Sound);
+                    else if (err == null) Toast.Show(label == "Clip" ? saved + " en " + game : saved, Path.GetFileName(file) + (mute == null ? "" : "\n" + mute), true, c.Sound);
                     else Toast.Show("No se pudo guardar " + (label == "Clip" ? "el clip" : "la jugada: " + label), err, false, c.Sound);
                 });
             });

@@ -164,28 +164,46 @@ namespace Clipeo
         }
     }
 
-    /// <summary>Elige los avisos que son tuyos y pide un clip para cada jugada.</summary>
+    /// <summary>Elige los avisos que son tuyos y pide un clip para cada jugada elegida en los ajustes.</summary>
     class RocketPlays
     {
         /// <summary>Nombre de la jugada, carpeta, hora de inicio y hora de fin.</summary>
         public Action<string, string, long, long> Found;
 
+        /// <summary>De la jugada mas importante a la menos: si un clip tiene varias, manda la primera.</summary>
+        static readonly string[] Folders = { "Goles", "Atajadas", "Asistencias", "Demoliciones" };
+
+        /// <summary>Segundos entre la primera y la ultima jugada de un clip. Sin un tope, una seguidilla no entraria en el bufer.</summary>
+        const int Chain = 30;
+
+        /// <summary>El bufer que hace falta para que el clip mas largo entre entero, con holgura para lo que tarda en pedirse.</summary>
+        public static int KeepSeconds(Config c) { return Math.Max(c.Seconds, c.RocketBefore + Chain + c.RocketAfter + 10); }
+
         readonly object sync = new object();
-        HashSet<string> accounts = new HashSet<string>();
+        HashSet<string> accounts = new HashSet<string>(), wanted = new HashSet<string>();
         long before, after;
         string match, name;
         int team, goals;
-        bool replay;
+        bool replay, overtime;
 
         readonly List<string> labels = new List<string>();
-        bool goal;
-        long from, to;
+        int folder;
+        long first, from, to;
 
         public bool KnowsMe { get { lock (sync) return name != null; } }
 
-        public void Configure(Config c) { lock (sync) { before = c.Before * Clock.Second; after = c.After * Clock.Second; } }
+        public void Configure(Config c)
+        {
+            lock (sync)
+            {
+                wanted = new HashSet<string>(c.RocketWanted.Split(','));
+                before = c.RocketBefore * Clock.Second; after = c.RocketAfter * Clock.Second;
+            }
+        }
 
-        public void Reset(HashSet<string> mine) { lock (sync) { accounts = mine; match = name = null; goals = 0; replay = false; } }
+        public void Reset(HashSet<string> mine) { lock (sync) { accounts = mine; NewMatch(null); } }
+
+        void NewMatch(string id) { match = id; name = null; goals = 0; replay = overtime = false; }
 
         public void Message(object j, long now)
         {
@@ -197,7 +215,7 @@ namespace Clipeo
             if (string.IsNullOrEmpty(id)) return;
             lock (sync)
             {
-                if (id != match) { match = id; name = null; goals = 0; replay = false; }
+                if (id != match) NewMatch(id);
                 switch (what)
                 {
                     case "UpdateState": FindMe(d); break;
@@ -205,13 +223,18 @@ namespace Clipeo
                     case "GoalReplayStart": replay = true; break;
                     case "GoalReplayEnd": case "CountdownBegin": case "RoundStarted": case "MatchEnded": replay = false; break;
                     case "GoalScored":
-                        if (replay || !IsMe(Json.Get(d, "Scorer"))) break;
-                        goals++;
-                        Play(goals == 3 ? "Hat-trick" : "Gol", true, now);
+                        if (replay) break;
+                        if (IsMe(Json.Get(d, "Scorer"))) { goals++; Play(GoalName(), 0, now); }
+                        else if (IsMe(Json.Get(d, "Assister"))) Play(If("asistencia", "Asistencia"), 2, now);
                         break;
                     case "StatfeedEvent":
-                        if (!replay && IsMe(Json.Get(d, "MainTarget")) && (Json.Str(d, "EventName") ?? "").Replace(" ", "") == "EpicSave")
-                            Play("Atajada épica", false, now);
+                        if (replay || !IsMe(Json.Get(d, "MainTarget"))) break;
+                        switch ((Json.Str(d, "EventName") ?? "").Replace(" ", "").ToLowerInvariant())
+                        {
+                            case "epicsave": Play(If("epica", "Atajada épica") ?? If("atajada", "Atajada"), 1, now); break; // tambien es una atajada
+                            case "save": Play(If("atajada", "Atajada"), 1, now); break;
+                            case "demolish": case "demolition": Play(If("demolicion", "Demolición"), 3, now); break;
+                        }
                         break;
                 }
             }
@@ -219,8 +242,9 @@ namespace Clipeo
 
         void FindMe(object d)
         {
-            object g = Json.Get(d, "Game", "bReplay");
-            if (g is bool && (bool)g) replay = true;
+            object r = Json.Get(d, "Game", "bReplay"), o = Json.Get(d, "Game", "bOvertime");
+            if (r is bool && (bool)r) replay = true;
+            if (o is bool) overtime = (bool)o;
             var players = Json.Get(d, "Players") as List<object>;
             if (players == null) return;
             foreach (object p in players)
@@ -236,12 +260,24 @@ namespace Clipeo
 
         bool IsMe(object p) { return name != null && Json.Str(p, "Name") == name && Json.Int(p, "TeamNum") == team; }
 
-        void Play(string label, bool isGoal, long now)
+        /// <summary>El nombre de la jugada si esta elegida, o null.</summary>
+        string If(string key, string label) { return wanted.Contains(key) ? label : null; }
+
+        /// <summary>Un gol puede ser varias cosas: se nombra por la mas rara de las elegidas.</summary>
+        string GoalName()
         {
-            if (labels.Count > 0 && now > to) Emit();
-            if (labels.Count == 0) { from = now - before; goal = false; }
-            if (!labels.Contains(label)) labels.Add(label);
-            goal |= isGoal;
+            return (goals == 3 ? If("hattrick", "Hat-trick") : null) ?? (overtime ? If("extra", "Gol en tiempo extra") : null) ?? If("gol", "Gol");
+        }
+
+        void Play(string label, int kind, long now)
+        {
+            if (label == null) return;
+            if (labels.Count > 0 && (now > to || now - first > Chain * Clock.Second)) Emit();
+            if (labels.Count == 0) { first = now; from = now - before; folder = kind; }
+            // No esta escrito si el juego avisa una atajada epica tambien como comun: si llegan las dos, se nombra la epica.
+            if (label == "Atajada épica") labels.Remove("Atajada");
+            if (!labels.Contains(label) && !(label == "Atajada" && labels.Contains("Atajada épica"))) labels.Add(label);
+            folder = Math.Min(folder, kind);
             to = now + after;
         }
 
@@ -252,7 +288,7 @@ namespace Clipeo
         {
             string label = string.Join(" + ", labels.ToArray());
             labels.Clear();
-            Found(label, goal ? "Goles" : "Atajadas", from, to);
+            Found(label, Folders[folder], from, to);
         }
     }
 }
