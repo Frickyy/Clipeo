@@ -4,6 +4,10 @@ Guarda los últimos segundos de tu partida en un `.mp4` con una tecla, como Meda
 
 ## Instalación
 
+Bajá [Clipeo-Instalador.exe](https://github.com/Frickyy/Clipeo/releases/latest/download/Clipeo-Instalador.exe) y abrilo. No pide permisos de administrador. Si Windows muestra un aviso azul, es porque no está firmado: **Más información → Ejecutar de todas formas**. Ese mismo instalador también trae [Vistazo](https://github.com/Frickyy/Vistazo) y [Cortazo](https://github.com/Frickyy/Cortazo), por si los querés, y si ya tenés alguno en una versión anterior te ofrece actualizarlo. Después cada uno aparece en Inicio y se desinstala por separado desde **Configuración → Aplicaciones**. Si te falta ffmpeg, que es lo que graba, ofrece instalarlo.
+
+### Sin instalador
+
 1. Abrí PowerShell e instalá ffmpeg, que es lo que graba y codifica el video:
 
    ```powershell
@@ -31,13 +35,15 @@ Clipeo codifica el video con la placa si es NVIDIA o AMD, y así casi no gasta. 
 
 En el menú del ícono, junto al reloj, **Buscar versión nueva** te dice si hay una y abre la página de descarga. Clipeo no lo mira por su cuenta ni se conecta a internet para nada más.
 
+Si usaste el instalador, abrí el nuevo: te pide permiso, cierra Clipeo, lo reemplaza y conserva tus ajustes. Con el `.zip`:
+
 1. En el mismo menú, elegí **Salir**.
 2. Descomprimí el `Clipeo.zip` nuevo encima de tu carpeta y aceptá reemplazar los archivos. Tus ajustes (`clipeo.ini`) y tu voz (`huella.txt`) no vienen en el zip, así que se conservan.
 3. Abrí `Clipeo.exe`.
 
 ### Desinstalar
 
-En la ventana, apagá **Iniciar con Windows** y los clips automáticos de los dos juegos, y tocá **Aplicar cambios**: así Clipeo saca su archivo de CS2 y vuelve a apagar los avisos de Rocket League. Después elegí **Salir** en el menú del ícono y borrá la carpeta del programa. Tus clips quedan en la suya.
+En la ventana, apagá **Iniciar con Windows** y los clips automáticos de los dos juegos, y tocá **Aplicar cambios**: así Clipeo saca su archivo de CS2 y vuelve a apagar los avisos de Rocket League. Después, si usaste el instalador, desinstalalo desde **Configuración → Aplicaciones**. Si no, elegí **Salir** en el menú del ícono y borrá la carpeta del programa. Tus clips quedan en la suya.
 
 ## Uso
 
@@ -115,6 +121,8 @@ No hace falta instalar nada, usa el compilador que trae Windows:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 ```
+
+`instalador\armar.ps1` arma los instaladores de los tres programas con [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 `comparar.ps1` mide el consumo de Clipeo y de Medal al mismo tiempo.
 
