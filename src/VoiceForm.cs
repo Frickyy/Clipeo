@@ -32,7 +32,7 @@ namespace Clipeo
             ClientSize = new Size(S(460), S(250));
             foreach (var l in new[] { title, phrase, info }) { l.TextAlign = ContentAlignment.MiddleCenter; l.UseMnemonic = false; Controls.Add(l); }
             title.SetBounds(S(20), S(20), S(420), S(28)); title.ForeColor = Theme.Dim;
-            phrase.SetBounds(S(20), S(56), S(420), S(48)); phrase.Font = new Font("Segoe UI Semibold", 20f); phrase.ForeColor = Theme.Accent;
+            phrase.SetBounds(S(20), S(56), S(420), S(48)); phrase.Font = Theme.NewFont("Segoe UI Semibold", 20f); phrase.ForeColor = Theme.Accent;
             info.SetBounds(S(20), S(112), S(420), S(60)); info.ForeColor = Theme.Dim;
             skip.SetBounds(S(82), S(192), S(160), S(36)); cancel.SetBounds(S(254), S(192), S(124), S(36));
             foreach (var b in new[] { skip, cancel }) { b.BackColor = Theme.Back; Controls.Add(b); }

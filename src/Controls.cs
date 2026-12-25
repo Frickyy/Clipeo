@@ -13,12 +13,26 @@ namespace Clipeo
             Dim = Color.FromArgb(156, 163, 175), Accent = Color.FromArgb(255, 107, 74), AccentHot = Color.FromArgb(255, 128, 99),
             OnAccent = Color.FromArgb(28, 12, 8), Ok = Color.FromArgb(74, 201, 126);
 
-        public static readonly float Scale = GetScale();
-        static float GetScale() { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f; }
+        static readonly float dpi = GetDpi();
+        public static readonly float Scale = dpi * Fit(Screen.PrimaryScreen.WorkingArea.Size);
+        static float GetDpi() { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f; }
+
+        /// <summary>
+        /// Cuanto hay que achicar todo para que la ventana de ajustes entre en la pantalla: 1 si ya entra. En una notebook de
+        /// 1080p al 150 %, o en una pantalla de 768 de alto, "Aplicar cambios" quedaba fuera y no se podia cambiar nada.
+        /// </summary>
+        static float Fit(Size area)
+        {
+            Size edge = SystemInformation.FixedFrameBorderSize;
+            float w = (area.Width - 2 * edge.Width) / (MainForm.BaseWidth * dpi);
+            float h = (area.Height - 2 * edge.Height - SystemInformation.CaptionHeight) / (MainForm.BaseHeight * dpi);
+            return Math.Max(0.5f, Math.Min(1, Math.Min(w, h)));
+        }
         public static int S(int v) { return (int)Math.Round(v * Scale); }
 
-        public static readonly Font Normal = new Font("Segoe UI", 9.5f), Small = new Font("Segoe UI", 8.5f),
-            Bold = new Font("Segoe UI Semibold", 10f), Big = new Font("Segoe UI Semibold", 13f);
+        public static readonly Font Normal = NewFont("Segoe UI", 9.5f), Small = NewFont("Segoe UI", 8.5f),
+            Bold = NewFont("Segoe UI Semibold", 10f), Big = NewFont("Segoe UI Semibold", 13f);
+        public static Font NewFont(string name, float points) { return new Font(name, points * Scale / dpi); } // los DPI ya los suma Windows
 
         public static GraphicsPath Round(RectangleF r, float rad)
         {
