@@ -30,7 +30,8 @@ namespace Clipeo
                     try
                     {
                         string f = System.IO.Path.Combine(d.Trim().Trim('"'), "ffmpeg.exe");
-                        if (d.Trim().Length > 0 && File.Exists(f)) return path = f;
+                        // Una entrada relativa del PATH buscaria en la carpeta actual: ahi podria haber un programa falso.
+                        if (System.IO.Path.IsPathRooted(f) && File.Exists(f)) return path = f;
                     }
                     catch (ArgumentException) { }
                 }
