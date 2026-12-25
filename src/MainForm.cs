@@ -42,6 +42,7 @@ namespace Clipeo
         readonly ToolTip tips = new ToolTip();
         readonly Timer timer = new Timer { Interval = 500 };
 
+        public const int BaseWidth = 820, BaseHeight = 786; // sin escalar
         static int S(int v) { return Theme.S(v); }
 
         public MainForm(App app)
@@ -52,14 +53,23 @@ namespace Clipeo
             BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Normal;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(820), S(786));
+            ClientSize = new Size(S(BaseWidth), S(BaseHeight));
+            Place();
             Build();
             LoadConfig();
             timer.Tick += delegate { RefreshStatus(); };
             timer.Start();
             app.StateChanged += RefreshStatus;
             RefreshStatus();
+        }
+
+        /// <summary>En la pantalla donde esta el mouse; si ahi no entra, en la principal, donde siempre entra.</summary>
+        void Place()
+        {
+            Rectangle a = Screen.FromPoint(Cursor.Position).WorkingArea;
+            if (Width > a.Width || Height > a.Height) a = Screen.PrimaryScreen.WorkingArea;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(a.X + Math.Max(0, (a.Width - Width) / 2), a.Y + Math.Max(0, (a.Height - Height) / 2));
         }
 
         protected override void OnHandleCreated(EventArgs e)
