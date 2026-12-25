@@ -9,18 +9,20 @@ namespace Clipeo
         public string Key;                     // codec + tamano + fps: solo se unen sesiones iguales
         public long Offset = long.MaxValue;    // hora real = Pts + Offset
         public byte[] Pat, Pmt;
+        public bool Ended;                     // ffmpeg ya no sigue: despues de su ultimo fotograma no se sabe que hubo
     }
 
     /// <summary>Grupo de imagenes: empieza en un fotograma clave, asi que se puede cortar en el.</summary>
     class Gop
     {
         public Session S;
-        public long Pts;
+        public long Pts, LastPts; // del primer y del ultimo fotograma
         public List<byte[]> Blocks = new List<byte[]>();
         public int Length;      // bytes escritos
         public int KeyLength;   // bytes del fotograma clave con el que empieza
         public int SafeLength;  // bytes hasta el ultimo fotograma completo
         public long Wall { get { return Pts + S.Offset; } }
+        public long End { get { return LastPts + S.Offset; } }
     }
 
     /// <summary>
@@ -52,10 +54,13 @@ namespace Clipeo
             lock (sync)
             {
                 if (session != null && session.Key != key) ClearLocked();
+                if (session != null) session.Ended = true;
                 session = new Session { Key = key };
                 cur = null; partialLen = 0; lastPts = 0;
             }
         }
+
+        public void EndSession() { lock (sync) if (session != null) session.Ended = true; }
 
         public void Clear() { lock (sync) { ClearLocked(); pool.Clear(); } }
 
@@ -142,6 +147,7 @@ namespace Clipeo
                         gops.AddLast(cur);
                         Evict(now);
                     }
+                    if (cur != null) cur.LastPts = t;
                 }
             }
             if (cur == null) return;
@@ -159,7 +165,7 @@ namespace Clipeo
         void Evict(long now)
         {
             long limit = now - (KeepSeconds + 2) * Clock.Second;
-            while (gops.Count > 1 && gops.First.Next.Value.Wall <= limit) DropFirst();
+            while (gops.Count > 1 && gops.First.Value.End <= limit) DropFirst();
         }
 
         static byte[] Copy(byte[] d, int p)
@@ -180,9 +186,12 @@ namespace Clipeo
                     Gop g = n.Value;
                     if (g.S.Key != session.Key) break;
                     if (g.Wall >= to || g.SafeLength == 0 || g.S.Pat == null || g.S.Pmt == null) continue;
+                    // Lo que termino antes de lo pedido no entra: tras una ausencia larga saldria un clip larguisimo. Salvo que sea lo
+                    // ultimo de una captura en marcha (la pantalla esta quieta, y se ve eso) o que lo pedido empiece en un corte breve.
+                    if (g.End <= from && (g.S.Ended || n != gops.Last) && (r.Count == 0 || r[0].Wall - g.End > 10 * Clock.Second)) break;
                     r.Insert(0, new Gop
                     {
-                        S = g.S, Pts = g.Pts, KeyLength = g.KeyLength, Length = g.SafeLength, SafeLength = g.SafeLength,
+                        S = g.S, Pts = g.Pts, LastPts = g.LastPts, KeyLength = g.KeyLength, Length = g.SafeLength, SafeLength = g.SafeLength,
                         Blocks = new List<byte[]>(g.Blocks)
                     });
                     if (g.Wall <= from) break;

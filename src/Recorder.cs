@@ -254,6 +254,7 @@ namespace Clipeo
                 finally
                 {
                     watch.Dispose();
+                    video.EndSession();
                     lock (procLock)
                     {
                         try { if (!p.HasExited) p.Kill(); } catch { }
@@ -307,10 +308,11 @@ namespace Clipeo
             Monitor.Enter(saveLock); // los clips que coincidan se guardan de uno en uno
             try
             {
-                if (gops.Count == 0) throw new InvalidOperationException("Todavía no hay nada grabado en el búfer");
+                if (gops.Count == 0) throw new InvalidOperationException("No hay nada grabado de ese momento");
                 Directory.CreateDirectory(folder);
                 Directory.CreateDirectory(tmp);
-                long start = gops[0].Wall;
+                // Una pantalla quieta puede llevar asi mucho mas de lo pedido: se cuenta desde lo pedido.
+                long start = gops.Count == 1 ? Math.Max(gops[0].Wall, from - Clock.Second) : gops[0].Wall;
 
                 // Un .ts por sesion; "duration" conserva los huecos si la captura se reinicio por el medio.
                 var list = new StringBuilder("ffconcat version 1.0\n");
