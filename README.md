@@ -64,6 +64,14 @@ Guarda solo los aces, 4K, 3K, clutches, one taps y kills con cuchillo o Zeus, ca
 - No hace clips automáticos en calentamiento, deathmatch, carrera de armas ni mapas del workshop.
 - Con CS2 abierto guarda unos 180 segundos en memoria para que entren rondas enteras. A 30 Mbps usa alrededor de 1,5 GB de RAM; con menos Mbps, menos.
 
+## Clips automáticos en Rocket League
+
+Guarda tus goles, hat-tricks y atajadas épicas de las partidas en línea. Viene apagado: se activa en la ventana y usa los mismos segundos de antes y después que Counter-Strike 2.
+
+- Los avisos llegan por la [Stats API](https://www.rocketleague.com/en/developer/stats-api), el sistema oficial del juego, solo dentro de tu PC. Viene apagada: Clipeo la enciende cambiando `PacketSendRate` de 0 a 1 en `Documentos\My Games\Rocket League\TAGame\Config\TAStatsAPI.ini`. Al desactivar la función, lo vuelve a 0.
+- Si el juego estaba abierto al activarla, reinicialo una vez.
+- Los clips van a `Rocket League\Goles` y `Rocket League\Atajadas`. No guarda clips en entrenamiento ni en las repeticiones de los goles.
+
 ## Clips por voz
 
 Guarda un clip al decir una frase, igual que con la tecla. Viene apagado: se activa en la ventana, y ahí elegís con cuáles funciona: «Clip that», «Clipeá eso», «Clip», «Clipeo» o «Sacá clip».
