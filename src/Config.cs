@@ -25,6 +25,7 @@ namespace Clipeo
         public bool Cursor = true;
         public bool GameOnly = false;
         public bool Sound = true;
+        public bool CloseTold = false;    // ya se aviso que al cerrar la ventana sigue abierto
         public bool AutoClip = true;      // jugadas de CS2
         public string Plays = "ace,4k,3k,clutch,onetap,cuchillo,zeus";
         public int Before = 7, After = 3; // margen de las jugadas, en segundos
@@ -76,6 +77,7 @@ namespace Clipeo
                     case "cursor": c.Cursor = n == 1; break;
                     case "solo_juegos": c.GameOnly = n == 1; break;
                     case "sonido": c.Sound = n == 1; break;
+                    case "aviso_cierre": c.CloseTold = n == 1; break;
                     case "cs2_auto": c.AutoClip = n == 1; break;
                     case "cs2_jugadas": c.Plays = v; break;
                     case "cs2_antes": c.Before = Clamp(n, 0, 30); break;
@@ -110,6 +112,7 @@ namespace Clipeo
             l.Add("cursor=" + (Cursor ? 1 : 0));
             l.Add("solo_juegos=" + (GameOnly ? 1 : 0));
             l.Add("sonido=" + (Sound ? 1 : 0));
+            l.Add("aviso_cierre=" + (CloseTold ? 1 : 0));
             l.Add("cs2_auto=" + (AutoClip ? 1 : 0));
             l.Add("cs2_jugadas=" + Plays);
             l.Add("cs2_antes=" + Before);

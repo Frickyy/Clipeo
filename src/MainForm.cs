@@ -69,6 +69,30 @@ namespace Clipeo
             base.OnHandleCreated(e);
         }
 
+        /// <summary>Cerrar con cambios sin aplicar los perdia sin decir nada.</summary>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+            {
+                CommitNumbers();
+                if (apply.Enabled)
+                {
+                    var answer = MessageBox.Show(this, "Cambiaste ajustes y todavía no los aplicaste. ¿Aplicarlos antes de cerrar?"
+                        + (app.Config.NeedsRestart(cfg) ? "\n\nAl aplicar, el búfer actual se vacía y empieza de nuevo." : ""),
+                        "Clipeo", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    if (answer == DialogResult.Yes) Apply();
+                    e.Cancel = answer == DialogResult.Cancel || answer == DialogResult.Yes && apply.Enabled; // si algo fallo, la nota dice que
+                }
+            }
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (e.CloseReason == CloseReason.UserClosing) app.WindowClosed();
+        }
+
         protected override void Dispose(bool d)
         {
             if (d) { timer.Dispose(); tips.Dispose(); app.StateChanged -= RefreshStatus; }
@@ -313,9 +337,11 @@ namespace Clipeo
             finally { app.Teaching(false); }
         }
 
+        void CommitNumbers() { secBox.Commit(); rateBox.Commit(); pcVolume.Commit(); micVolume.Commit(); before.Commit(); after.Commit(); }
+
         void Apply()
         {
-            secBox.Commit(); rateBox.Commit(); pcVolume.Commit(); micVolume.Commit(); before.Commit(); after.Commit();
+            CommitNumbers();
             string err = app.Apply(cfg.Clone(), auto.On);
             apply.Enabled = err != null;
             note.ForeColor = err != null ? Theme.Accent : Theme.Dim;

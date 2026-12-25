@@ -410,6 +410,15 @@ namespace Clipeo
             form.Activate();
         }
 
+        /// <summary>La primera vez que se cierra la ventana: quien no conoce Clipeo cree que ya no esta grabando.</summary>
+        public void WindowClosed()
+        {
+            if (Config.CloseTold) return;
+            Config.CloseTold = true;
+            try { Config.Save(); } catch (Exception) { } // si no se puede anotar, se repite la proxima vez que se abra
+            Toast.Show("Clipeo sigue abierto", "Está junto al reloj, en la flecha ^. Clic derecho para salir.", true, false);
+        }
+
         public void Exit() { Application.Exit(); }
 
         // ---- Atajo global y mensajes ----
