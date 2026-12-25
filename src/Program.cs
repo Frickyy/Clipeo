@@ -116,10 +116,14 @@ namespace Clipeo
             gameTimer.Tick += delegate { CheckGame(); };
             SystemEvents.SessionSwitch += OnSessionSwitch;
             hotkeyOk = RegisterKey(Config.Hotkey);
-            // La primera vez se busca un atajo libre; Medal, por ejemplo, ya usa F8.
-            if (!hotkeyOk && Config.FirstRun)
+            if (Config.FirstRun)
+            {
+                // La primera vez se busca un atajo libre; Medal, por ejemplo, ya usa F8.
                 foreach (Keys k in new[] { Keys.Alt | Keys.F8, Keys.Control | Keys.F8, Keys.Alt | Keys.F7, Keys.Control | Keys.F7 })
-                    if (hotkeyOk = RegisterKey(k)) { Config.Hotkey = k; break; }
+                    if (!hotkeyOk && (hotkeyOk = RegisterKey(k))) Config.Hotkey = k;
+                // Se anota ya: si no, hasta tocar los ajustes se elegiria de nuevo en cada arranque, y la tecla cambiaria sola.
+                try { Config.Save(); } catch (Exception) { }
+            }
             if (!hotkeyOk)
                 Toast.Show("El atajo " + Config.HotkeyText(Config.Hotkey) + " está ocupado", "Otro programa lo usa. Elige otro en Ajustes.", false, false);
             plays.Found = (label, from, to) => Post(delegate { SavePlay(label, from, to); });
