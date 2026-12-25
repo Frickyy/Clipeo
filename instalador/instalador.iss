@@ -326,6 +326,31 @@ begin
   WizardForm.Close;
 end;
 
+procedure Enlace(const Url: String);
+var
+  R: Integer;
+begin
+  Log('Abre ' + Url);
+  if ExpandConstant('{param:SINENLACES|0}') = '0' then ShellExecAsOriginalUser('open', Url, '', '', SW_SHOWNORMAL, ewNoWait, R);
+end;
+
+procedure ClickCafecito(Sender: TObject);
+begin
+  Enlace('https://cafecito.app/Fricky');
+end;
+
+procedure ClickKofi(Sender: TObject);
+begin
+  Enlace('https://ko-fi.com/Frickyy');
+end;
+
+procedure Donar(H: TPanel);
+begin
+  Texto(H, 28, 446, 46, 13, Gris, Fondo, 'Segoe UI', 'Donar');
+  Boton(H, 76, 436, 92, 38, Fondo, 'cafecito', 'Donar en Cafecito', @ClickCafecito);
+  Boton(H, 176, 436, 70, 38, Fondo, 'kofi', 'Donar en Ko-fi', @ClickKofi);
+end;
+
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
   Confirm := False;
@@ -504,6 +529,8 @@ begin
   if Nada then Boton(Hoja[Elegir], 402, 436, 130, 38, Fondo, 'cerrar', 'Cerrar', @ClickCancelar)
   else Boton(Hoja[Elegir], 280, 436, 110, 38, Fondo, 'cancelar', 'Cancelar', @ClickCancelar);
 
+  Donar(Hoja[Elegir]);
+
   Texto(Hoja[Permiso], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', '¿Actualizo lo que ya tenés?');
   TextoPermiso := Texto(Hoja[Permiso], 28, 76, 504, 14, Letra, Fondo, 'Segoe UI', '');
   TextoPermiso.Height := S(320);
@@ -523,6 +550,7 @@ begin
   TextoAbrir := Texto(Hoja[Final], 28, 390, 420, 13, Letra, Fondo, 'Segoe UI', 'Abrir ' + P[0].Nombre);
   LlaveAbrir := Boton(Hoja[Final], 494, 390, 38, 20, Fondo, 'opcion1', 'Abrir ' + P[0].Nombre, @ClickOpcion);
   Boton(Hoja[Final], 402, 436, 130, 38, Fondo, 'listo', 'Listo', @ClickListo);
+  Donar(Hoja[Final]);
 end;
 
 procedure Cargar(I: Integer; const Nombre, Guid, Que, Trae: String);
