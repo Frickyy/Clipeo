@@ -253,11 +253,20 @@ namespace Clipeo
                     if (stop.WaitOne(0)) return null;
                     p = proc = Ffmpeg.Start(args);
                 }
+                bool steady = args.Contains("ddagrab"); // manda imagenes siempre; gfxcapture calla mientras la pantalla esta quieta
+                long got = 0, seen = 0;                 // hora de los ultimos datos, y la que habia en la vuelta anterior
+                int silent = 0;
                 // Si la pantalla elegida se apaga, se graba otra: hay que volver a la elegida en cuanto reaparezca.
                 var watch = new Timer(delegate
                 {
                     try
                     {
+                        // ffmpeg colgado, 12 segundos sin mandar nada: sin esto se seguiria diciendo que graba.
+                        long last = Interlocked.Read(ref got);
+                        silent = steady && last != 0 && last == seen ? silent + 1 : 0;
+                        seen = last;
+                        if (silent == 4) lock (procLock) if (proc == p) { p.Kill(); return; }
+
                         var now = MonitorInfo.Find(cfg.Monitor);
                         if (now == null || now.SameAs(m)) return;
                         lock (procLock) if (proc == p) { moved = true; p.Kill(); }
@@ -280,7 +289,9 @@ namespace Clipeo
                     int n;
                     while ((n = pipe.Read(buf, 0, buf.Length)) > 0)
                     {
-                        video.Feed(buf, n, Clock.Now);
+                        long now = Clock.Now;
+                        Interlocked.Exchange(ref got, now);
+                        video.Feed(buf, n, now);
                         if (!Running) { Running = true; Error = null; }
                         Clean();
                     }
