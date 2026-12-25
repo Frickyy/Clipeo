@@ -157,7 +157,7 @@ namespace Clipeo
             get
             {
                 string why = rec != null && rec.Running ? rec.CpuReason : null;
-                return why == null ? "" : why + "\nGraba igual, pero gasta bastante más. En el README está cómo resolverlo.";
+                return why == null ? "" : why + "\nGraba igual, pero gasta bastante más. Está explicado en el README.";
             }
         }
         public string BufferText
@@ -403,7 +403,7 @@ namespace Clipeo
                 Post(delegate
                 {
                     if (err == null) Toast.Show(label + " guardado en " + game, Path.GetFileName(file), true, c.Sound);
-                    else Toast.Show("No se pudo guardar: " + label, err, false, c.Sound);
+                    else Toast.Show("No se pudo guardar " + (label == "Clip" ? "el clip" : "la jugada: " + label), err, false, c.Sound);
                 });
             });
         }

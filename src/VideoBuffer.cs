@@ -38,8 +38,8 @@ namespace Clipeo
         readonly LinkedList<Gop> gops = new LinkedList<Gop>();
         readonly Stack<byte[]> pool = new Stack<byte[]>();
         int pins;
-        long blocks;
-        long loose;
+        long blocks, loose;
+        long fed;               // hora de los ultimos datos
 
         Session session;
         Gop cur;
@@ -57,13 +57,19 @@ namespace Clipeo
             lock (sync)
             {
                 if (session != null && session.Key != key) ClearLocked();
-                if (session != null) session.Ended = true;
+                EndSession();
                 session = new Session { Key = key };
                 cur = null; partialLen = 0; lastPts = 0;
             }
         }
 
-        public void EndSession() { lock (sync) if (session != null) session.Ended = true; }
+        public void EndSession() { lock (sync) { Settle(); if (session != null) session.Ended = true; } }
+
+        /// <summary>Un fotograma se da por entero al empezar el siguiente. Con la pantalla quieta, cuando hace rato que no llega nada.</summary>
+        void Settle()
+        {
+            if (cur != null && !session.Ended && Clock.Now - fed > Clock.Second / 5) cur.SafeLength = cur.Length;
+        }
 
         public void Clear() { lock (sync) { ClearLocked(); pool.Clear(); } }
 
@@ -106,6 +112,7 @@ namespace Clipeo
         {
             lock (sync)
             {
+                fed = now;
                 int i = 0;
                 if (partialLen > 0)
                 {
@@ -179,8 +186,8 @@ namespace Clipeo
         }
 
         /// <summary>Paquete TS vacio: ocupa lugar y no lleva nada.</summary>
-        public static readonly byte[] Empty = NewEmpty();
-        static byte[] NewEmpty()
+        public static readonly byte[] EmptyPacket = NewEmptyPacket();
+        static byte[] NewEmptyPacket()
         {
             var b = new byte[188];
             for (int i = 4; i < 188; i++) b[i] = 0xFF;
@@ -201,6 +208,7 @@ namespace Clipeo
             var r = new List<Gop>();
             lock (sync)
             {
+                Settle();
                 for (var n = session == null ? null : gops.Last; n != null; n = n.Previous)
                 {
                     Gop g = n.Value;

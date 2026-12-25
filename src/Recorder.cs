@@ -61,6 +61,8 @@ namespace Clipeo
         Process proc;
         readonly object procLock = new object();
         bool wgcOnly;
+        volatile bool quiet;      // ddagrab no arranca porque la pantalla esta quieta: mientras tanto, gfxcapture
+        volatile bool woke;       // la pantalla acaba de moverse: si ahora ddagrab no arranca, no es por eso
         volatile bool moved;      // la pantalla elegida ya no es la que se estaba grabando
         uint vendor;              // fabricante de la grafica en uso
         int plan;                 // quien codifica: 0 = la grafica, 1 = igual, pero el procesador convierte la imagen (AMD), 2 = el procesador
@@ -164,7 +166,7 @@ namespace Clipeo
                 if (err == NoScreen)
                 {
                     // Pantalla apagada: no fallo ni la captura ni el codificador, asi que no hay nada que cambiar.
-                    Error = err; fails = 0;
+                    Error = err; fails = 0; quiet = false;
                     if (stop.WaitOne(2000)) return;
                     continue;
                 }
@@ -175,6 +177,7 @@ namespace Clipeo
                 if (fails >= 2)
                 {
                     Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : err;
+                    quiet = false;
                     bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
                     bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
                     // Si ffmpeg senala al codificador, cambiar de metodo de captura no arregla nada.
@@ -200,10 +203,14 @@ namespace Clipeo
             string cursor = cfg.Cursor ? "1" : "0";
 
             // Nativa: Desktop Duplication (lo mas barato). Reducida: Windows Graphics Capture, que escala en la GPU.
-            string filter = !scale && !wgcOnly
+            bool dda = !scale && !wgcOnly && !quiet;
+            string filter = dda
                 ? "ddagrab=output_idx=" + m.Output + ":framerate=" + cfg.Fps + ":draw_mouse=" + cursor
                 : "gfxcapture=hmonitor=" + m.Handle + ":max_framerate=" + cfg.Fps + ":capture_cursor=" + cursor
-                  + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic,fps=" + cfg.Fps;
+                  + ":width=" + w + ":height=" + h + ":resize_mode=scale_aspect:scale_mode=bicubic";
+            // gfxcapture solo entrega cuando la pantalla cambia. Se completan los FPS a la salida, y no con el filtro "fps", que
+            // retiene cada imagen hasta que llega la siguiente: con la pantalla quieta no se grababa nada.
+            string rate = dda ? "" : " -fps_mode cfr -r " + cfg.Fps;
 
             if (m.Vendor != vendor) { vendor = m.Vendor; plan = 0; encoderOk = false; } // otra grafica: se empieza de nuevo
             string enc, cpu = null;
@@ -232,7 +239,7 @@ namespace Clipeo
             return "-hide_banner -loglevel error -nostdin -init_hw_device d3d11va=gpu:" + m.Adapter + " -filter_hw_device gpu"
                 + " -filter_complex \"" + filter + "[v]\" -map \"[v]\" -c:v " + enc
                 + " -b:v " + cfg.Mbps + "M -maxrate " + cfg.Mbps * 1500 + "k -bufsize " + cfg.Mbps * 2 + "M"
-                + " -g " + cfg.Fps + " -bf 0 -muxdelay 0 -muxpreload 0 -flush_packets 1"
+                + rate + " -g " + cfg.Fps + " -bf 0 -muxdelay 0 -muxpreload 0 -flush_packets 1"
                 + " -mpegts_start_pid 0x100 -mpegts_pmt_start_pid 0x1000 -f mpegts -y \\\\.\\pipe\\" + pipe;
         }
 
@@ -253,16 +260,22 @@ namespace Clipeo
                     if (stop.WaitOne(0)) return null;
                     p = proc = Ffmpeg.Start(args);
                 }
-                bool steady = args.Contains("ddagrab"); // manda imagenes siempre; gfxcapture calla mientras la pantalla esta quieta
-                long got = 0, seen = 0;                 // hora de los ultimos datos, y la que habia en la vuelta anterior
+                bool steady = args.Contains("ddagrab"); // una vez que arranca manda siempre; gfxcapture calla mientras la pantalla esta quieta
+                long joined = 0, got = 0, seen = 0;     // hora en que se conecto, de los ultimos datos y de los que habia en la vuelta anterior
                 int silent = 0;
                 // Si la pantalla elegida se apaga, se graba otra: hay que volver a la elegida en cuanto reaparezca.
                 var watch = new Timer(delegate
                 {
                     try
                     {
+                        // Con la pantalla quieta o apagada ddagrab no arranca, y hasta que algo cambie gasta un nucleo entero (FFmpeg 8 a 9.1).
+                        long last = Interlocked.Read(ref got), since = Interlocked.Read(ref joined);
+                        if (steady && last == 0 && since != 0 && Clock.Now - since > 2 * Clock.Second)
+                        {
+                            lock (procLock) if (proc == p) { if (woke) wgcOnly = true; else quiet = true; moved = true; p.Kill(); }
+                            return;
+                        }
                         // ffmpeg colgado, 12 segundos sin mandar nada: sin esto se seguiria diciendo que graba.
-                        long last = Interlocked.Read(ref got);
                         silent = steady && last != 0 && last == seen ? silent + 1 : 0;
                         seen = last;
                         if (silent == 4) lock (procLock) if (proc == p) { p.Kill(); return; }
@@ -287,9 +300,16 @@ namespace Clipeo
                     video.BeginSession(key);
                     var buf = new byte[1 << 18];
                     int n;
+                    long first = 0;
+                    Interlocked.Exchange(ref joined, Clock.Now);
                     while ((n = pipe.Read(buf, 0, buf.Length)) > 0)
                     {
                         long now = Clock.Now;
+                        // Tras una quietud larga, ffmpeg fabrica de golpe las imagenes que faltaron (una hora son 216.000), y hasta
+                        // terminar no llega lo de ahora: es mejor empezar de nuevo.
+                        if (!steady && got != 0 && now - got > 10 * Clock.Second) return null;
+                        if (first == 0) { first = now; if (steady) woke = false; }
+                        if (quiet && now - first > 5 * Clock.Second) { quiet = false; woke = true; return null; } // se mueve de verdad: vuelve ddagrab
                         Interlocked.Exchange(ref got, now);
                         video.Feed(buf, n, now);
                         if (!Running) { Running = true; Error = null; }
@@ -373,7 +393,7 @@ namespace Clipeo
                         f.Write(s.Pmt, 0, 188);
                         for (; i < gops.Count && gops[i].S == s; i++) VideoBuffer.Write(gops[i], f);
                         // De una captura cortada enseguida quedan pocos paquetes, y ffmpeg no reconoce un .ts tan corto: falla el clip entero.
-                        for (int k = 0; k < 20; k++) f.Write(VideoBuffer.Empty, 0, 188);
+                        for (int k = 0; k < 20; k++) f.Write(VideoBuffer.EmptyPacket, 0, 188);
                     }
                     list.Append("file '" + file + "'\n");
                     if (i < gops.Count) list.Append("duration " + Sec(gops[i].Wall - partStart) + "\n");
