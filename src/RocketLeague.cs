@@ -40,11 +40,11 @@ namespace Clipeo
             this.plays = plays; this.dir = dir;
             try
             {
-                if (!File.Exists(IniPath(dir))) { Problem = "No encuentro Rocket League. Abrilo una vez y reiniciá Clipeo."; return; }
+                if (!File.Exists(IniPath(dir))) { Problem = L.T("No encuentro Rocket League. Abrilo una vez y reiniciá Clipeo.", "Rocket League not found. Open it once, then restart Clipeo."); return; }
                 bool changed;
                 port = SetUp(dir, true, out changed);
                 IniChanged = changed;
-                if (port == 0) { Problem = "Los avisos del juego están apagados: Port=0 en TAStatsAPI.ini"; return; }
+                if (port == 0) { Problem = L.T("Los avisos del juego están apagados: Port=0 en TAStatsAPI.ini", "Game events are off: Port=0 in TAStatsAPI.ini"); return; }
                 new Thread(Run) { IsBackground = true, Name = "rocket" }.Start();
             }
             catch (Exception e) { Problem = e.Message; }
@@ -171,7 +171,7 @@ namespace Clipeo
         public Action<string, string, long, long> Found;
 
         /// <summary>De la jugada mas importante a la menos: si un clip tiene varias, manda la primera.</summary>
-        static readonly string[] Folders = { "Goles", "Atajadas", "Asistencias", "Demoliciones" };
+        static string[] Folders { get { return new[] { L.T("Goles", "Goals"), L.T("Atajadas", "Saves"), L.T("Asistencias", "Assists"), L.T("Demoliciones", "Demolitions") }; } }
 
         /// <summary>Segundos entre la primera y la ultima jugada de un clip. Sin un tope, una seguidilla no entraria en el bufer.</summary>
         const int Chain = 30;
@@ -225,15 +225,15 @@ namespace Clipeo
                     case "GoalScored":
                         if (replay) break;
                         if (IsMe(Json.Get(d, "Scorer"))) { goals++; Play(GoalName(), 0, now); }
-                        else if (IsMe(Json.Get(d, "Assister"))) Play(If("asistencia", "Asistencia"), 2, now);
+                        else if (IsMe(Json.Get(d, "Assister"))) Play(If("asistencia", L.T("Asistencia", "Assist")), 2, now);
                         break;
                     case "StatfeedEvent":
                         if (replay || !IsMe(Json.Get(d, "MainTarget"))) break;
                         switch ((Json.Str(d, "EventName") ?? "").Replace(" ", "").ToLowerInvariant())
                         {
-                            case "epicsave": Play(If("epica", "Atajada épica") ?? If("atajada", "Atajada"), 1, now); break; // tambien es una atajada
-                            case "save": Play(If("atajada", "Atajada"), 1, now); break;
-                            case "demolish": case "demolition": Play(If("demolicion", "Demolición"), 3, now); break;
+                            case "epicsave": Play(If("epica", L.T("Atajada épica", "Epic save")) ?? If("atajada", L.T("Atajada", "Save")), 1, now); break; // tambien es una atajada
+                            case "save": Play(If("atajada", L.T("Atajada", "Save")), 1, now); break;
+                            case "demolish": case "demolition": Play(If("demolicion", L.T("Demolición", "Demolition")), 3, now); break;
                         }
                         break;
                 }
@@ -266,7 +266,7 @@ namespace Clipeo
         /// <summary>Un gol puede ser varias cosas: se nombra por la mas rara de las elegidas.</summary>
         string GoalName()
         {
-            return (goals == 3 ? If("hattrick", "Hat-trick") : null) ?? (overtime ? If("extra", "Gol en tiempo extra") : null) ?? If("gol", "Gol");
+            return (goals == 3 ? If("hattrick", "Hat-trick") : null) ?? (overtime ? If("extra", L.T("Gol en tiempo extra", "Overtime goal")) : null) ?? If("gol", L.T("Gol", "Goal"));
         }
 
         void Play(string label, int kind, long now)
@@ -275,8 +275,9 @@ namespace Clipeo
             if (labels.Count > 0 && (now > to || now - first > Chain * Clock.Second)) Emit();
             if (labels.Count == 0) { first = now; from = now - before; folder = kind; }
             // No esta escrito si el juego avisa una atajada epica tambien como comun: si llegan las dos, se nombra la epica.
-            if (label == "Atajada épica") labels.Remove("Atajada");
-            if (!labels.Contains(label) && !(label == "Atajada" && labels.Contains("Atajada épica"))) labels.Add(label);
+            string save = L.T("Atajada", "Save"), epic = L.T("Atajada épica", "Epic save");
+            if (label == epic) labels.Remove(save);
+            if (!labels.Contains(label) && !(label == save && labels.Contains(epic))) labels.Add(label);
             folder = Math.Min(folder, kind);
             to = now + after;
         }

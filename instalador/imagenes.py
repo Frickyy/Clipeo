@@ -27,8 +27,8 @@ for s in (100, 125, 150, 175, 200):
     pieza('tarjeta', s, 504, 76, BACK, lambda g, W, H, k: g.rounded_rectangle((0, 0, W - 1, H - 1), 9 * k, fill=CARD))
     for on in (0, 1):
         pieza('llave%d' % on, s, 38, 20, CARD, llave(on)); pieza('opcion%d' % on, s, 38, 20, BACK, llave(on))
-    for n, t, w in (('instalar', 'Instalar', 130), ('actualizar', 'Actualizar', 130), ('listo', 'Listo', 130), ('cerrar', 'Cerrar', 130)): pieza(n, s, w, 38, BACK, boton(t, ACCENT, ON))
-    for n, t, w in (('cancelar', 'Cancelar', 110), ('ahorano', 'Ahora no', 110), ('cafecito', 'Cafecito', 92), ('kofi', 'Ko-fi', 70)): pieza(n, s, w, 38, BACK, boton(t, FIELD, TEXT))
+    for n, t, w in (('instalar', 'Instalar', 130), ('actualizar', 'Actualizar', 130), ('listo', 'Listo', 130), ('cerrar', 'Cerrar', 130), ('instalar_en', 'Install', 130), ('actualizar_en', 'Update', 130), ('listo_en', 'Done', 130), ('cerrar_en', 'Close', 130)): pieza(n, s, w, 38, BACK, boton(t, ACCENT, ON))
+    for n, t, w in (('cancelar', 'Cancelar', 110), ('ahorano', 'Ahora no', 110), ('cancelar_en', 'Cancel', 110), ('ahorano_en', 'Not now', 110), ('cafecito', 'Cafecito', 92), ('kofi', 'Ko-fi', 70)): pieza(n, s, w, 38, BACK, boton(t, FIELD, TEXT))
     for n in ('Clipeo', 'Vistazo', 'Cortazo'):
         ico = Image.open(os.path.join(AQUI, n + '.ico')); ico.size = max(ico.info['sizes']); ico = ico.convert('RGBA'); t = round(44 * s / 100)
         ico = ico.resize((t, t), Image.LANCZOS)

@@ -142,7 +142,7 @@ namespace Clipeo
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "");
             s = Regex.Replace(s, @"\s+", " ").Trim(' ', '.', '-');
             if (s.Length > 80) s = s.Substring(0, 80).Trim(' ', '.');
-            if (Regex.IsMatch(s, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase)) s = "Juego " + s;
+            if (Regex.IsMatch(s, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase)) s = L.T("Juego ", "Game ") + s;
             return s.Length == 0 ? null : s;
         }
 

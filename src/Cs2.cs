@@ -37,10 +37,10 @@ namespace Clipeo
             try
             {
                 string dir = FindCfgDir();
-                if (dir == null) { Problem = "No encuentro Counter-Strike 2 instalado"; return; }
+                if (dir == null) { Problem = L.T("No encuentro Counter-Strike 2 instalado", "Counter-Strike 2 is not installed"); return; }
                 plays.MapsDir = Path.GetFullPath(Path.Combine(dir, @"..\maps"));
                 int port = Listen(SavedPort(dir));
-                if (port == 0) { Problem = "No hay ningún puerto local libre"; return; }
+                if (port == 0) { Problem = L.T("No hay ningún puerto local libre", "No free local port"); return; }
                 WriteCfg(dir, port);
                 new Thread(Accept) { IsBackground = true, Name = "cs2" }.Start();
             }
@@ -415,7 +415,7 @@ namespace Clipeo
         List<string> Specials(Kill k)
         {
             var r = new List<string>();
-            if (k.Knife && wanted.Contains("cuchillo")) r.Add("Cuchillo");
+            if (k.Knife && wanted.Contains("cuchillo")) r.Add(L.T("Cuchillo", "Knife"));
             if (k.Zeus && wanted.Contains("zeus")) r.Add("Zeus");
             return r;
         }

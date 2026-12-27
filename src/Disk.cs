@@ -55,13 +55,13 @@ namespace Clipeo
             if (err.Contains("No space left on device")) return Full(folder);
             if (err.Contains("Permission denied")) return Denied(folder);
             if (err.Contains("No such file or directory") || err.Contains("Input/output error") || err.Contains("No such device"))
-                return Lost(folder) ?? "Falló el disco al escribir en " + folder;
+                return Lost(folder) ?? L.T("Falló el disco al escribir en ", "The disk failed while writing to ") + folder;
             return null;
         }
 
-        static string Full(string dir) { return "No hay lugar en el disco " + Root(dir); }
-        static string Denied(string dir) { return "Windows no deja escribir en " + dir; }
-        static string Lost(string dir) { return Directory.Exists(Path.GetPathRoot(dir)) ? null : "No encuentro el disco " + Root(dir); }
+        static string Full(string dir) { return L.T("No hay lugar en el disco ", "No space left on disk ") + Root(dir); }
+        static string Denied(string dir) { return L.T("Windows no deja escribir en ", "Windows does not allow writing to ") + dir; }
+        static string Lost(string dir) { return Directory.Exists(Path.GetPathRoot(dir)) ? null : L.T("No encuentro el disco ", "Cannot find disk ") + Root(dir); }
         static string Root(string dir) { return Path.GetPathRoot(dir).TrimEnd('\\'); }
     }
 }

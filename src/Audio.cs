@@ -61,11 +61,11 @@ namespace Clipeo
         {
             switch (Marshal.GetHRForException(e))
             {
-                case unchecked((int)0x80070005): return "Windows no le da permiso";
-                case unchecked((int)0x80070490): return loopback ? "no hay ninguna salida conectada" : "no hay ninguno conectado";
-                case unchecked((int)0x8889000A): return "lo está usando solo otro programa";
+                case unchecked((int)0x80070005): return L.T("Windows no le da permiso", "Windows is denying access");
+                case unchecked((int)0x80070490): return loopback ? L.T("no hay ninguna salida conectada", "no output is connected") : L.T("no hay ninguno conectado", "none is connected");
+                case unchecked((int)0x8889000A): return L.T("lo está usando solo otro programa", "another program has exclusive use of it");
             }
-            return e is IOException ? "está desconectado" : e.Message;
+            return e is IOException ? L.T("está desconectado", "it is disconnected") : e.Message;
         }
 
         static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
@@ -85,7 +85,7 @@ namespace Clipeo
                     if (dev.GetState(out state) >= 0 && state == 1) return device;
                     Marshal.ReleaseComObject(dev);
                 }
-                if (!loopback) throw new IOException("Micrófono desconectado");
+                if (!loopback) throw new IOException(L.T("Micrófono desconectado", "Microphone disconnected"));
             }
             Check(en.GetDefaultAudioEndpoint(loopback ? 0 : 1, 0, out dev));
             Check(dev.GetId(out id));
@@ -253,7 +253,7 @@ namespace Clipeo
                     IMMDevice d;
                     if (list.Item(i, out d) < 0) continue;
                     string id;
-                    if (d.GetId(out id) >= 0) r.Add(new AudioDevice { Id = id, Name = FriendlyName(d) ?? "Dispositivo " + (i + 1) });
+                    if (d.GetId(out id) >= 0) r.Add(new AudioDevice { Id = id, Name = FriendlyName(d) ?? L.T("Dispositivo ", "Device ") + (i + 1) });
                     Marshal.ReleaseComObject(d);
                 }
                 Marshal.ReleaseComObject(list);

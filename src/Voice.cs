@@ -15,10 +15,23 @@ namespace Clipeo
     class VoiceListener : IDisposable
     {
         public static readonly string[] Keys = { "that", "eso", "clip", "clipeo", "saca" };
-        public static readonly string[] Names = { "Clip that", "Clipeá eso", "Clip", "Clipeo", "Sacá clip" };
+        static readonly string[] SpanishNames = { "Clip that", "Clipeá eso", "Clip", "Clipeo", "Sacá clip" }, EnglishNames = { "Clip that", "Clip it", "Clip", "Clipeo", "Save clip" };
+        public static string[] Names { get { return UseEnglish ? EnglishNames : SpanishNames; } }
+
+        static RecognizerInfo Recognizer(string language)
+        {
+            foreach (var r in SpeechRecognitionEngine.InstalledRecognizers())
+                if (r.Culture.TwoLetterISOLanguageName == language) return r;
+            return null;
+        }
+
+        static readonly bool hasSpanish = Recognizer("es") != null, hasEnglish = Recognizer("en") != null;
+
+        /// <summary>Las frases van en el idioma de Clipeo si Windows sabe reconocerlo; si no, en el otro.</summary>
+        public static bool UseEnglish { get { return L.Code == "en" ? hasEnglish || !hasSpanish : hasEnglish && !hasSpanish; } }
 
         // Con y sin tilde. El reconocedor es en espanol: "that" se escribe tambien como suena.
-        static readonly string[][] Spoken =
+        static readonly string[][] Spanish =
         {
             new[] { "clip that", "clip dat", "clip zat", "clip da" }, new[] { "clipeá eso", "clipea eso" },
             new[] { "clip" }, new[] { "clipeo" }, new[] { "sacá clip", "saca clip" }
@@ -29,6 +42,16 @@ namespace Clipeo
         {
             "click", "rip", "chip", "tip", "flip", "trip", "ship", "kit", "sí", "mirá eso", "mira eso", "dejá eso", "deja eso",
             "creo", "tipo", "equipo", "limpio", "quiero", "clínica", "cliente", "saca", "sacá", "sacá click"
+        };
+
+        static readonly string[][] EnglishWords =
+        {
+            new[] { "clip that" }, new[] { "clip it" }, new[] { "clip" }, new[] { "clipeo", "clip ayo", "clip eh oh" }, new[] { "save clip", "save the clip" }
+        };
+        static readonly string[] EnglishSimilar =
+        {
+            "click", "click that", "click it", "rip", "chip", "tip", "flip", "flip that", "flip it", "trip", "ship", "kit", "clips", "clap", "clear",
+            "skip", "skip that", "skip it", "keep it", "keep that", "grip", "slip", "lip", "save", "save it", "save that", "clean", "quit", "claim it", "get it"
         };
 
         const float MinConfidence = 0.6f;
@@ -43,6 +66,7 @@ namespace Clipeo
         public volatile string Problem;
         public volatile bool Ready;
         public string Phrases { get { return phrases; } }
+        public readonly bool English = UseEnglish;
 
         public static string NameOf(string key) { return Names[Array.IndexOf(Keys, key)]; }
 
@@ -75,18 +99,16 @@ namespace Clipeo
         {
             try
             {
-                RecognizerInfo info = null;
-                foreach (var r in SpeechRecognitionEngine.InstalledRecognizers())
-                    if (r.Culture.TwoLetterISOLanguageName == "es") { info = r; break; }
-                if (info == null) { Problem = "Falta el reconocimiento de voz en español de Windows"; pipe.Close(); return; }
+                RecognizerInfo info = Recognizer(English ? "en" : "es");
+                if (info == null) { Problem = L.T("Falta el reconocimiento de voz en español de Windows", "Windows speech recognition is not installed"); pipe.Close(); return; }
                 using (var engine = new SpeechRecognitionEngine(info))
                 {
                     var on = new HashSet<string>(phrases.Split(','));
                     var words = new Choices();
                     // Las frases apagadas tambien se reconocen, para no tomarlas por otra que si lo este.
                     for (int i = 0; i < Keys.Length; i++)
-                        foreach (string s in Spoken[i]) words.Add(new SemanticResultValue(s, on.Contains(Keys[i]) ? Keys[i] : ""));
-                    foreach (string s in Similar) words.Add(new SemanticResultValue(s, ""));
+                        foreach (string s in (English ? EnglishWords : Spanish)[i]) words.Add(new SemanticResultValue(s, on.Contains(Keys[i]) ? Keys[i] : ""));
+                    foreach (string s in English ? EnglishSimilar : Similar) words.Add(new SemanticResultValue(s, ""));
                     engine.LoadGrammar(new Grammar(new GrammarBuilder(words) { Culture = info.Culture }) { Name = "frases" });
                     engine.LoadGrammar(new DictationGrammar()); // el resto de lo que se hable
                     engine.SpeechRecognized += (s, e) =>
@@ -107,7 +129,7 @@ namespace Clipeo
                     Ready = false;
                 }
             }
-            catch (Exception e) { Problem = "Reconocimiento de voz: " + e.Message; Ready = false; pipe.Close(); }
+            catch (Exception e) { Problem = L.T("Reconocimiento de voz: ", "Speech recognition: ") + e.Message; Ready = false; pipe.Close(); }
         }
 
         static short[] Samples(RecognizedAudio a)

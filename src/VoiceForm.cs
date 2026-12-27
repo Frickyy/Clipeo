@@ -11,7 +11,7 @@ namespace Clipeo
         const int Times = 3;
 
         readonly Label title = new Label(), phrase = new Label(), info = new Label();
-        readonly Btn skip = new Btn("Saltar esta frase"), cancel = new Btn("Cancelar");
+        readonly Btn skip = new Btn(L.T("Saltar esta frase", "Skip this phrase")), cancel = new Btn(L.T("Cancelar", "Cancel"));
         readonly Timer timer = new Timer { Interval = 250 };
         readonly Dictionary<string, List<float[]>> samples = new Dictionary<string, List<float[]>>();
         readonly AudioCapture mic;
@@ -24,7 +24,7 @@ namespace Clipeo
 
         public VoiceForm(string device, Icon icon)
         {
-            Text = "Enseñar mi voz"; Icon = icon;
+            Text = L.T("Enseñar mi voz", "Teach my voice"); Icon = icon;
             BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Normal;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
@@ -49,7 +49,7 @@ namespace Clipeo
             mic.Start();
             timer.Tick += delegate { Tick(); };
             timer.Start();
-            ShowStep("Preparando el micrófono…");
+            ShowStep(L.T("Preparando el micrófono…", "Getting the microphone ready…"));
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -66,19 +66,19 @@ namespace Clipeo
             if (!started && listener.Ready)
             {
                 try { model = new SpeakerModel(SpeakerModel.FilePath); }
-                catch (Exception e) { Fail("No se pudo cargar voz.onnx: " + e.Message); return; }
+                catch (Exception e) { Fail(L.T("No se pudo cargar voz.onnx: ", "Could not load voz.onnx: ") + e.Message); return; }
                 started = true;
-                ShowStep("Hablá como cuando jugás, con una pausa entre cada vez.");
+                ShowStep(L.T("Hablá como cuando jugás, con una pausa entre cada vez.", "Talk the way you do while playing, with a pause each time."));
             }
             // 10 segundos sin entender nada
-            if (started && ++quiet == 40) info.Text = "No te entendí. Decila sola y un poco más clara, o saltá esta frase.";
+            if (started && ++quiet == 40) info.Text = L.T("No te entendí. Decila sola y un poco más clara, o saltá esta frase.", "I didn't get that. Say only the phrase, a bit clearer, or skip it.");
         }
 
-        void Fail(string text) { finished = true; title.Text = "No se puede continuar"; phrase.Text = ""; info.Text = text; skip.Enabled = false; cancel.Text = "Cerrar"; }
+        void Fail(string text) { finished = true; title.Text = L.T("No se puede continuar", "Cannot continue"); phrase.Text = ""; info.Text = text; skip.Enabled = false; cancel.Text = L.T("Cerrar", "Close"); }
 
         void ShowStep(string text)
         {
-            title.Text = "Decí esta frase (" + (count + 1) + " de " + Times + ")   ·   frase " + (index + 1) + " de " + VoiceListener.Keys.Length;
+            title.Text = L.T("Decí esta frase (", "Say this phrase (") + (count + 1) + L.T(" de ", " of ") + Times + L.T(")   ·   frase ", ")   ·   phrase ") + (index + 1) + L.T(" de ", " of ") + VoiceListener.Keys.Length;
             phrase.Text = VoiceListener.Names[index];
             info.Text = text;
             quiet = 0;
@@ -88,25 +88,25 @@ namespace Clipeo
         {
             if (!started || finished) return;
             string want = VoiceListener.Keys[index];
-            if (key != want) { ShowStep("Entendí «" + VoiceListener.NameOf(key) + "». Probá de nuevo."); return; }
+            if (key != want) { ShowStep(L.T("Entendí «" + VoiceListener.NameOf(key) + "». Probá de nuevo.", "I heard “" + VoiceListener.NameOf(key) + "”. Try again.")); return; }
             float[] print;
             try { print = model.Embed(pcm); }
             catch (Exception e) { Fail(e.Message); return; }
-            if (print == null) { ShowStep("Fue muy corta. Probá de nuevo."); return; }
+            if (print == null) { ShowStep(L.T("Fue muy corta. Probá de nuevo.", "That was too short. Try again.")); return; }
             if (!samples.ContainsKey(want)) samples[want] = new List<float[]>();
             samples[want].Add(print);
-            if (++count == Times) Next(); else ShowStep("Bien. Otra vez.");
+            if (++count == Times) Next(); else ShowStep(L.T("Bien. Otra vez.", "Good. Once more."));
         }
 
         void Next()
         {
             count = 0;
-            if (++index < VoiceListener.Keys.Length) { ShowStep("Bien. Ahora esta otra."); return; }
+            if (++index < VoiceListener.Keys.Length) { ShowStep(L.T("Bien. Ahora esta otra.", "Good. Now this one.")); return; }
             index--;
-            if (samples.Count == 0) { Fail("No quedó ninguna frase grabada."); return; }
+            if (samples.Count == 0) { Fail(L.T("No quedó ninguna frase grabada.", "No phrase was recorded.")); return; }
             finished = true;
             try { VoiceProfile.Build(samples).Save(); }
-            catch (Exception e) { Fail("No se pudo guardar: " + e.Message); return; }
+            catch (Exception e) { Fail(L.T("No se pudo guardar: ", "Could not save: ") + e.Message); return; }
             DialogResult = DialogResult.OK; // cierra la ventana
         }
 

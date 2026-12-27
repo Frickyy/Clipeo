@@ -41,7 +41,7 @@ namespace Clipeo
 
         public static Process Start(string args, bool output = false)
         {
-            if (Path == null) throw new FileNotFoundException("No encuentro ffmpeg.exe");
+            if (Path == null) throw new FileNotFoundException(L.T("No encuentro ffmpeg.exe", "ffmpeg.exe not found"));
             var p = new Process();
             p.StartInfo = new ProcessStartInfo(Path, args)
             {
@@ -100,8 +100,8 @@ namespace Clipeo
         {
             get
             {
-                if (mic != null && mic.Problem != null) return "Sin micrófono: " + mic.Problem;
-                return pc != null && pc.Problem != null ? "Sin audio del PC: " + pc.Problem : null;
+                if (mic != null && mic.Problem != null) return L.T("Sin micrófono: ", "No microphone: ") + mic.Problem;
+                return pc != null && pc.Problem != null ? L.T("Sin audio del PC: ", "No PC audio: ") + pc.Problem : null;
             }
         }
 
@@ -166,7 +166,7 @@ namespace Clipeo
                 if (proc != null) try { proc.Kill(); } catch { }
         }
 
-        public const string NoScreen = "No hay ningún monitor disponible";
+        public static string NoScreen { get { return L.T("No hay ningún monitor disponible", "No display available"); } }
 
         void Run()
         {
@@ -195,7 +195,7 @@ namespace Clipeo
                 if (fails == 0) RetryEncoder(1800 * Clock.Second);
                 if (fails >= 2)
                 {
-                    Error = string.IsNullOrEmpty(err) ? "La captura se ha detenido" : Simple(err);
+                    Error = string.IsNullOrEmpty(err) ? L.T("La captura se ha detenido", "Capture stopped") : Simple(err);
                     quiet = false;
                     bool capture = err != null && (err.Contains("ddagrab") || err.Contains("gfxcapture"));
                     bool encoder = err != null && (err.Contains("_nvenc") || err.Contains("_amf"));
@@ -207,7 +207,7 @@ namespace Clipeo
                         plan = plan == 0 && vendor != 0x1002 ? 2 : (plan + 1) % 3;
                         bool old = err != null && err.Contains("Driver does not support");
                         cpuSince = plan == 2 && !old ? Clock.Now : 0;
-                        encoderError = old ? "el ffmpeg instalado pide un controlador de NVIDIA más nuevo."
+                        encoderError = old ? L.T("el ffmpeg instalado pide un controlador de NVIDIA más nuevo.", "the installed ffmpeg needs a newer NVIDIA driver.")
                             : string.IsNullOrEmpty(err) ? Error : err.Substring(err.IndexOf("] ") + 1).Trim(); // sin el "[h264_nvenc @ 0000...]"
                     }
                 }
@@ -219,7 +219,7 @@ namespace Clipeo
         static string Simple(string err)
         {
             foreach (string s in new[] { "No such filter", "Unrecognized option", "Option not found", "Unknown encoder" })
-                if (err.Contains(s)) return "Necesita ffmpeg 8.1 o más nuevo";
+                if (err.Contains(s)) return L.T("Necesita ffmpeg 8.1 o más nuevo", "Needs ffmpeg 8.1 or newer");
             return err;
         }
 
@@ -275,8 +275,8 @@ namespace Clipeo
                 // Siempre H.264: HEVC en el procesador gasta 5 nucleos.
                 codec = "h264";
                 enc = "libx264 -preset ultrafast -tune zerolatency";
-                cpu = plan == 2 ? "La placa de video no pudo codificar: " + encoderError
-                    : "Clipeo solo codifica con placas de video NVIDIA o AMD, y esta pantalla usa otra.";
+                cpu = plan == 2 ? L.T("La placa de video no pudo codificar: ", "The graphics card could not encode: ") + encoderError
+                    : L.T("Clipeo solo codifica con placas de video NVIDIA o AMD, y esta pantalla usa otra.", "Clipeo only encodes on NVIDIA or AMD graphics cards, and this display uses another one.");
             }
             CpuReason = cpu;
 
@@ -438,7 +438,7 @@ namespace Clipeo
             Monitor.Enter(saveLock); // los clips que coincidan se guardan de uno en uno
             try
             {
-                if (gops.Count == 0) throw new InvalidOperationException("No hay nada grabado de ese momento");
+                if (gops.Count == 0) throw new InvalidOperationException(L.T("No hay nada grabado de ese momento", "Nothing was recorded at that moment"));
                 long size = (end - from) / Clock.Second * AudioCapture.Rate * AudioCapture.Frame * sound.Count;
                 foreach (var g in gops) size += g.Length;
                 tmp = Disk.TempFolder(size, c.Folder);

@@ -15,7 +15,7 @@ AppVerName={#Principal}{#Sufijo} {#Copy(Vers(Principal), 1, Len(Vers(Principal))
 AppPublisher=Frickyy
 AppPublisherURL=https://github.com/Frickyy/{#Principal}
 VersionInfoVersion={#Vers(Principal)}
-VersionInfoDescription=Instalador de {#Principal}
+VersionInfoDescription={#Principal}
 CreateAppDir=no
 Uninstallable=no
 DisableWelcomePage=yes
@@ -34,6 +34,8 @@ Compression=lzma2/max
 SolidCompression=no
 
 [Languages]
+; El primero es el que queda si Windows está en otro idioma.
+Name: en; MessagesFile: "compiler:Default.isl"
 Name: es; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Files]
@@ -69,6 +71,12 @@ function GetDpiForSystem: Integer; external 'GetDpiForSystem@user32.dll stdcall 
 function S(X: Integer): Integer;
 begin
   Result := (X * Dpi + 48) div 96;
+end;
+
+{ Cada texto va en los dos idiomas. Con Windows en español sale el primero; en cualquier otro, el segundo. }
+function L(const Es, En: String): String;
+begin
+  if ActiveLanguage = 'es' then Result := Es else Result := En;
 end;
 
 { ---- Piezas ---- }
@@ -268,8 +276,8 @@ var
 begin
   Hace := (P[0].Si and (P[0].Nombre <> 'Vistazo')) or (P[1].Si and (P[1].Nombre <> 'Vistazo')) or (P[2].Si and (P[2].Nombre <> 'Vistazo'));
   if TextoFfmpeg.Visible then
-    if Hace then TextoFfmpeg.Caption := 'Instalar ffmpeg, que hace falta para grabar y editar'
-    else TextoFfmpeg.Caption := 'Instalar ffmpeg, para abrir más formatos (opcional)';
+    if Hace then TextoFfmpeg.Caption := L('Instalar ffmpeg, que hace falta para grabar y editar', 'Install ffmpeg, needed to record and edit')
+    else TextoFfmpeg.Caption := L('Instalar ffmpeg, para abrir más formatos (opcional)', 'Install ffmpeg, to open more formats (optional)');
   BotonInstalar.Enabled := Algo;
   BotonInstalar.Visible := Algo;
 end;
@@ -346,9 +354,9 @@ end;
 
 procedure Donar(H: TPanel);
 begin
-  Texto(H, 28, 446, 46, 13, Gris, Fondo, 'Segoe UI', 'Donar');
-  Boton(H, 76, 436, 92, 38, Fondo, 'cafecito', 'Donar en Cafecito', @ClickCafecito);
-  Boton(H, 176, 436, 70, 38, Fondo, 'kofi', 'Donar en Ko-fi', @ClickKofi);
+  Texto(H, 28, 446, 46, 13, Gris, Fondo, 'Segoe UI', L('Donar', 'Donate'));
+  Boton(H, 76, 436, 92, 38, Fondo, 'cafecito', L('Donar en Cafecito', 'Donate on Cafecito'), @ClickCafecito);
+  Boton(H, 176, 436, 70, 38, Fondo, 'kofi', L('Donar en Ko-fi', 'Donate on Ko-fi'), @ClickKofi);
 end;
 
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
@@ -374,12 +382,12 @@ begin
   for I := 0 to 2 do
     if P[I].Si and (P[I].Estado = 1) then
     begin
-      T := T + P[I].Nombre + ': de la ' + Corta(P[I].Tiene) + ' a la ' + Corta(P[I].Trae) + #13#10;
-      if Abierto(P[I].Nombre + '.exe') <> '' then A := A + #13#10 + P[I].Nombre + ' está abierto: se va a cerrar. Guardá antes lo que estés haciendo.';
+      T := T + P[I].Nombre + L(': de la ', ': from ') + Corta(P[I].Tiene) + L(' a la ', ' to ') + Corta(P[I].Trae) + #13#10;
+      if Abierto(P[I].Nombre + '.exe') <> '' then A := A + #13#10 + P[I].Nombre + L(' está abierto: se va a cerrar. Guardá antes lo que estés haciendo.', ' is open: it will be closed. Save what you are doing first.');
     end;
   if T <> '' then
   begin
-    TextoPermiso.Caption := T + #13#10 + 'Se reemplaza el programa. Tus ajustes y tus archivos quedan como están.' + #13#10 + A;
+    TextoPermiso.Caption := T + #13#10 + L('Se reemplaza el programa. Tus ajustes y tus archivos quedan como están.', 'The program gets replaced. Your settings and files stay as they are.') + #13#10 + A;
     Mostrar(Permiso);
     Result := False;
   end;
@@ -409,10 +417,10 @@ begin
   for I := 0 to 2 do
     if P[I].Si then
     begin
-      if P[I].Estado = 1 then Paso('Actualizando ' + P[I].Nombre + '...', Van + 1, Son) else Paso('Instalando ' + P[I].Nombre + '...', Van + 1, Son);
+      if P[I].Estado = 1 then Paso(L('Actualizando ', 'Updating ') + P[I].Nombre + '...', Van + 1, Son) else Paso(L('Instalando ', 'Installing ') + P[I].Nombre + '...', Van + 1, Son);
       D := P[I].Carpeta;
       if D = '' then D := ExpandConstant('{param:BASE|{localappdata}\Programs}') + '\' + P[I].Nombre;
-      Args := '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR="' + D + '" /TASKS="';
+      Args := '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /LANG=' + ActiveLanguage + ' /DIR="' + D + '" /TASKS="';
       if Escritorio and (P[I].Estado <> 1) then Args := Args + 'escritorio';
       ExtractTemporaryFile(P[I].Nombre + '.exe');
       R := -1;
@@ -424,9 +432,9 @@ begin
     end;
   if Ffmpeg then
   begin
-    Paso('Instalando ffmpeg... Seguí los pasos de la otra ventana si pregunta algo.', Van + 1, Son);
+    Paso(L('Instalando ffmpeg... Seguí los pasos de la otra ventana si pregunta algo.', 'Installing ffmpeg... Follow the steps in the other window if it asks anything.'), Van + 1, Son);
     Exec(ExpandConstant('{cmd}'), '/C title ffmpeg & winget install --id Gyan.FFmpeg -e --source winget || pause', '', SW_SHOWNORMAL, ewWaitUntilTerminated, R);
-    Paso('Listo', Son, Son);
+    Paso(L('Listo', 'Done'), Son, Son);
   end;
 end;
 
@@ -441,16 +449,16 @@ begin
       else Mal := Mal + P[I].Nombre + #13#10;
   if Mal = '' then
   begin
-    TituloFinal.Caption := 'Todo listo';
-    TextoFinal.Caption := Bien + #13#10 + 'Ya podés abrirlo desde el menú Inicio.';
+    TituloFinal.Caption := L('Todo listo', 'All done');
+    TextoFinal.Caption := Bien + #13#10 + L('Ya podés abrirlo desde el menú Inicio.', 'You can open it from the Start menu.');
   end else
   begin
-    TituloFinal.Caption := 'Algo no se pudo instalar';
-    TextoFinal.Caption := 'No se pudo: ' + #13#10 + Mal + #13#10 + 'Si está abierto, cerralo y volvé a abrir este instalador.';
-    if Bien <> '' then TextoFinal.Caption := TextoFinal.Caption + #13#10#13#10 + 'Quedó instalado: ' + #13#10 + Bien;
+    TituloFinal.Caption := L('Algo no se pudo instalar', 'Something could not be installed');
+    TextoFinal.Caption := L('No se pudo: ', 'Failed: ') + #13#10 + Mal + #13#10 + L('Si está abierto, cerralo y volvé a abrir este instalador.', 'If it is open, close it and run this installer again.');
+    if Bien <> '' then TextoFinal.Caption := TextoFinal.Caption + #13#10#13#10 + L('Quedó instalado: ', 'Installed: ') + #13#10 + Bien;
   end;
   if Ffmpeg and FaltaFfmpeg then
-    TextoFinal.Caption := TextoFinal.Caption + #13#10#13#10 + 'ffmpeg no quedó instalado. Podés hacerlo después: abrí PowerShell y escribí winget install Gyan.FFmpeg';
+    TextoFinal.Caption := TextoFinal.Caption + #13#10#13#10 + L('ffmpeg no quedó instalado. Podés hacerlo después: abrí PowerShell y escribí winget install Gyan.FFmpeg', 'ffmpeg was not installed. You can do it later: open PowerShell and type winget install Gyan.FFmpeg');
   AbrirSi := P[0].Si and P[0].Bien;
   LlaveAbrir.Visible := AbrirSi;
   TextoAbrir.Visible := AbrirSi;
@@ -489,10 +497,10 @@ begin
     Hoja[I].Visible := False;
   end;
 
-  Texto(Hoja[Elegir], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', 'Instalar {#Principal}');
-  T := 'Elegí qué programas querés. Funcionan juntos o por separado.';
+  Texto(Hoja[Elegir], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', L('Instalar {#Principal}', 'Install {#Principal}'));
+  T := L('Elegí qué programas querés. Funcionan juntos o por separado.', 'Pick the programs you want. They work together or on their own.');
   Nada := (P[0].Estado >= 2) and (P[1].Estado >= 2) and (P[2].Estado >= 2);
-  if Nada then T := 'Ya tenés los tres y están al día. No hay nada para instalar.';
+  if Nada then T := L('Ya tenés los tres y están al día. No hay nada para instalar.', 'You have all three and they are up to date. Nothing to install.');
   Texto(Hoja[Elegir], 28, 60, 504, 13, Gris, Fondo, 'Segoe UI', T);
   Y := 94;
   for I := 0 to 2 do
@@ -503,10 +511,10 @@ begin
     Texto(Hoja[Elegir], 104, Y + 31, 350, 12, Gris, Tarjeta, 'Segoe UI', P[I].Que);
     C := Gris;
     case P[I].Estado of
-      0: T := 'Versión ' + Corta(P[I].Trae);
-      1: begin T := 'Tenés la ' + Corta(P[I].Tiene) + '. Se puede actualizar a la ' + Corta(P[I].Trae); C := Naranja; end;
-      2: begin T := 'Ya tenés la ' + Corta(P[I].Tiene) + ', la más nueva'; C := Verde; end;
-    else begin T := 'Tenés la ' + Corta(P[I].Tiene) + ', más nueva que esta'; C := Verde; end;
+      0: T := L('Versión ', 'Version ') + Corta(P[I].Trae);
+      1: begin T := L('Tenés la ', 'You have ') + Corta(P[I].Tiene) + L('. Se puede actualizar a la ', '. It can be updated to ') + Corta(P[I].Trae); C := Naranja; end;
+      2: begin T := L('Ya tenés la ', 'You have ') + Corta(P[I].Tiene) + L(', la más nueva', ', the latest'); C := Verde; end;
+    else begin T := L('Tenés la ', 'You have ') + Corta(P[I].Tiene) + L(', más nueva que esta', ', newer than this one'); C := Verde; end;
     end;
     Texto(Hoja[Elegir], 104, Y + 49, 350, 12, C, Tarjeta, 'Segoe UI', T);
     if P[I].Estado < 2 then
@@ -516,28 +524,28 @@ begin
     end;
     Y := Y + 86;
   end;
-  TextoEscritorio := Texto(Hoja[Elegir], 44, 360, 420, 13, Letra, Fondo, 'Segoe UI', 'Poner accesos directos en el escritorio');
-  LlaveEscritorio := Boton(Hoja[Elegir], 478, 360, 38, 20, Fondo, 'opcion1', 'Accesos directos en el escritorio', @ClickOpcion);
-  TextoFfmpeg := Texto(Hoja[Elegir], 44, 390, 420, 13, Letra, Fondo, 'Segoe UI', 'Instalar ffmpeg');
-  LlaveFfmpeg := Boton(Hoja[Elegir], 478, 390, 38, 20, Fondo, 'opcion1', 'Instalar ffmpeg', @ClickOpcion);
+  TextoEscritorio := Texto(Hoja[Elegir], 44, 360, 420, 13, Letra, Fondo, 'Segoe UI', L('Poner accesos directos en el escritorio', 'Add desktop shortcuts'));
+  LlaveEscritorio := Boton(Hoja[Elegir], 478, 360, 38, 20, Fondo, 'opcion1', L('Accesos directos en el escritorio', 'Desktop shortcuts'), @ClickOpcion);
+  TextoFfmpeg := Texto(Hoja[Elegir], 44, 390, 420, 13, Letra, Fondo, 'Segoe UI', L('Instalar ffmpeg', 'Install ffmpeg'));
+  LlaveFfmpeg := Boton(Hoja[Elegir], 478, 390, 38, 20, Fondo, 'opcion1', L('Instalar ffmpeg', 'Install ffmpeg'), @ClickOpcion);
   TextoEscritorio.Visible := not Nada;
   LlaveEscritorio.Visible := not Nada;
   if Nada then Ffmpeg := False;
   TextoFfmpeg.Visible := Ffmpeg;
   LlaveFfmpeg.Visible := Ffmpeg;
-  BotonInstalar := Boton(Hoja[Elegir], 402, 436, 130, 38, Fondo, 'instalar', 'Instalar', @ClickSiguiente);
-  if Nada then Boton(Hoja[Elegir], 402, 436, 130, 38, Fondo, 'cerrar', 'Cerrar', @ClickCancelar)
-  else Boton(Hoja[Elegir], 280, 436, 110, 38, Fondo, 'cancelar', 'Cancelar', @ClickCancelar);
+  BotonInstalar := Boton(Hoja[Elegir], 402, 436, 130, 38, Fondo, L('instalar', 'instalar_en'), L('Instalar', 'Install'), @ClickSiguiente);
+  if Nada then Boton(Hoja[Elegir], 402, 436, 130, 38, Fondo, L('cerrar', 'cerrar_en'), L('Cerrar', 'Close'), @ClickCancelar)
+  else Boton(Hoja[Elegir], 280, 436, 110, 38, Fondo, L('cancelar', 'cancelar_en'), L('Cancelar', 'Cancel'), @ClickCancelar);
 
   Donar(Hoja[Elegir]);
 
-  Texto(Hoja[Permiso], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', '¿Actualizo lo que ya tenés?');
+  Texto(Hoja[Permiso], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', L('¿Actualizo lo que ya tenés?', 'Update what you already have?'));
   TextoPermiso := Texto(Hoja[Permiso], 28, 76, 504, 14, Letra, Fondo, 'Segoe UI', '');
   TextoPermiso.Height := S(320);
-  Boton(Hoja[Permiso], 402, 436, 130, 38, Fondo, 'actualizar', 'Actualizar', @ClickPermitir);
-  Boton(Hoja[Permiso], 280, 436, 110, 38, Fondo, 'ahorano', 'Ahora no', @ClickAhoraNo);
+  Boton(Hoja[Permiso], 402, 436, 130, 38, Fondo, L('actualizar', 'actualizar_en'), L('Actualizar', 'Update'), @ClickPermitir);
+  Boton(Hoja[Permiso], 280, 436, 110, 38, Fondo, L('ahorano', 'ahorano_en'), L('Ahora no', 'Not now'), @ClickAhoraNo);
 
-  Texto(Hoja[Instalando], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', 'Un momento');
+  Texto(Hoja[Instalando], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', L('Un momento', 'One moment'));
   TextoPaso := Texto(Hoja[Instalando], 28, 200, 504, 14, Letra, Fondo, 'Segoe UI', '');
   TextoPaso.Height := S(40);
   Panel(Hoja[Instalando], 28, 244, 504, 6, Campo);
@@ -547,9 +555,9 @@ begin
   TituloFinal := Texto(Hoja[Final], 28, 22, 504, 24, Letra, Fondo, 'Segoe UI Semibold', '');
   TextoFinal := Texto(Hoja[Final], 28, 76, 504, 14, Letra, Fondo, 'Segoe UI', '');
   TextoFinal.Height := S(300);
-  TextoAbrir := Texto(Hoja[Final], 28, 390, 420, 13, Letra, Fondo, 'Segoe UI', 'Abrir ' + P[0].Nombre);
-  LlaveAbrir := Boton(Hoja[Final], 494, 390, 38, 20, Fondo, 'opcion1', 'Abrir ' + P[0].Nombre, @ClickOpcion);
-  Boton(Hoja[Final], 402, 436, 130, 38, Fondo, 'listo', 'Listo', @ClickListo);
+  TextoAbrir := Texto(Hoja[Final], 28, 390, 420, 13, Letra, Fondo, 'Segoe UI', L('Abrir ', 'Open ') + P[0].Nombre);
+  LlaveAbrir := Boton(Hoja[Final], 494, 390, 38, 20, Fondo, 'opcion1', L('Abrir ', 'Open ') + P[0].Nombre, @ClickOpcion);
+  Boton(Hoja[Final], 402, 436, 130, 38, Fondo, L('listo', 'listo_en'), L('Listo', 'Done'), @ClickListo);
   Donar(Hoja[Final]);
 end;
 
@@ -573,9 +581,9 @@ begin
   except
   end;
   Dpi := StrToIntDef(ExpandConstant('{param:DPI|}'), Dpi);
-  Cargar(0, 'Clipeo', '6E0B7B0C-6B0E-4C57-9E1D-2B7A6C1F0C11', 'Guarda los últimos segundos de tu partida con una tecla', '{#Vers("Clipeo")}');
-  Cargar(1, 'Vistazo', 'A3D4F6A2-1C58-4B1B-8F0E-7D3E5B9A2C22', 'Reproductor de video y audio, y visor de fotos', '{#Vers("Vistazo")}');
-  Cargar(2, 'Cortazo', 'D91C2E57-5F3A-4E0C-B6A4-4C8F1E7D3B33', 'Recorta, une y achica clips para compartirlos', '{#Vers("Cortazo")}');
+  Cargar(0, 'Clipeo', '6E0B7B0C-6B0E-4C57-9E1D-2B7A6C1F0C11', L('Guarda los últimos segundos de tu partida con una tecla', 'Saves the last seconds of your game with one key'), '{#Vers("Clipeo")}');
+  Cargar(1, 'Vistazo', 'A3D4F6A2-1C58-4B1B-8F0E-7D3E5B9A2C22', L('Reproductor de video y audio, y visor de fotos', 'Video and audio player, and photo viewer'), '{#Vers("Vistazo")}');
+  Cargar(2, 'Cortazo', 'D91C2E57-5F3A-4E0C-B6A4-4C8F1E7D3B33', L('Recorta, une y achica clips para compartirlos', 'Trims, joins and shrinks clips for sharing'), '{#Vers("Cortazo")}');
   { El de este instalador va primero. }
   for I := 1 to 2 do
     if P[I].Nombre = '{#Principal}' then

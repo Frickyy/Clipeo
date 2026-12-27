@@ -1,5 +1,7 @@
 # Clipeo
 
+**Español** · [English](README.en.md)
+
 Guarda los últimos segundos de tu partida en un `.mp4` con una tecla, como Medal, pero gastando menos en segundo plano. Para Windows 10 y 11 de 64 bits.
 
 ## Instalación
@@ -18,6 +20,10 @@ Bajá [Clipeo-Instalador.exe](https://github.com/Frickyy/Clipeo/releases/latest/
 3. Abrí `Clipeo.exe`. Si Windows muestra un aviso azul, es porque el programa no está firmado: **Más información → Ejecutar de todas formas**.
 
 Si Clipeo dice que no encuentra ffmpeg, copiá `ffmpeg.exe` en la misma carpeta que `Clipeo.exe`.
+
+### Idioma
+
+Si tu Windows está en español, Clipeo arranca en español; si no, en inglés. Para cambiarlo usá **Idioma**, arriba a la derecha de la ventana, y tocá **Aplicar cambios**. Los clips nuevos usan carpetas y nombres en ese idioma; los que ya tenés quedan donde están.
 
 ### Si dice «Grabando con el procesador»
 
@@ -106,7 +112,7 @@ Guarda un clip al decir una frase, igual que con la tecla. Viene apagado: se act
 - **Solo mi voz** ignora a los demás. La primera vez pide decir cada frase tres veces; con **Enseñar** se repite, por ejemplo si cambiás de micrófono.
 - No es infalible: con mucho ruido puede no reconocerte, y una voz muy parecida puede pasar. No lo uses como medida de seguridad.
 - La huella de tu voz queda en `huella.txt`, junto al programa. Son números, no grabaciones. No la compartas; para borrarla, borrá ese archivo.
-- Usa el reconocimiento de voz en español de Windows. Funciona sin internet y no guarda lo que escucha.
+- Usa el reconocimiento de voz de Windows. Funciona sin internet y no guarda lo que escucha. Con Clipeo en inglés, las frases pasan al inglés solo si Windows tiene ese reconocimiento; en ese caso hay que volver a enseñarle tu voz.
 
 El modelo que compara voces, `voz.onnx`, es ResNet34-LM de [WeSpeaker](https://github.com/wenet-e2e/wespeaker), entrenado con VoxCeleb y convertido por [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Tiene que estar en la misma carpeta que `Clipeo.exe`.
 

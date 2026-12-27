@@ -28,7 +28,7 @@ namespace Clipeo
         {
             string tag = Json.Str(Json.Parse(json), "tag_name");
             Version v;
-            if (tag == null || !Version.TryParse(tag.TrimStart('v', 'V'), out v)) throw new FormatException("GitHub contestó algo que no entiendo");
+            if (tag == null || !Version.TryParse(tag.TrimStart('v', 'V'), out v)) throw new FormatException(L.T("GitHub contestó algo que no entiendo", "Unexpected answer from GitHub"));
             return Short(v);
         }
 

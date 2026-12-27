@@ -3,18 +3,24 @@
 #if App == "Clipeo"
   #define Guid "6E0B7B0C-6B0E-4C57-9E1D-2B7A6C1F0C11"
   #define Que "Guarda los últimos segundos de tu partida"
+  #define What "Saves the last seconds of your game"
   #define Ini "clipeo.ini"
   #define Ajustes "tus ajustes y tu voz guardada"
+  #define Settings "your settings and your saved voice"
 #elif App == "Vistazo"
   #define Guid "A3D4F6A2-1C58-4B1B-8F0E-7D3E5B9A2C22"
   #define Que "Reproductor de video y audio y visor de fotos"
+  #define What "Video and audio player and photo viewer"
   #define Ini "vistazo.ini"
   #define Ajustes "tus ajustes"
+  #define Settings "your settings"
 #else
   #define Guid "D91C2E57-5F3A-4E0C-B6A4-4C8F1E7D3B33"
   #define Que "Editor simple para clips de juegos"
+  #define What "Simple editor for game clips"
   #define Ini "cortazo.ini"
   #define Ajustes "tus ajustes"
+  #define Settings "your settings"
 #endif
 #ifdef PRUEBA
   #define Nombre App + " (prueba)"
@@ -39,7 +45,7 @@ AppPublisher=Frickyy
 AppPublisherURL=https://github.com/Frickyy/{#App}
 AppSupportURL=https://github.com/Frickyy/{#App}/issues
 VersionInfoVersion={#Largo}
-VersionInfoDescription=Instalador de {#App}
+VersionInfoDescription={#App}
 DefaultDirName={localappdata}\Programs\{#Nombre}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -59,10 +65,18 @@ Compression=lzma2/max
 SolidCompression=yes
 
 [Languages]
+; El primero es el que queda si Windows está en otro idioma.
+Name: en; MessagesFile: "compiler:Default.isl"
 Name: es; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[CustomMessages]
+es.Que={#Que}
+en.Que={#What}
+es.Escritorio=Poner un acceso directo en el escritorio
+en.Escritorio=Add a desktop shortcut
+
 [Tasks]
-Name: escritorio; Description: "Poner un acceso directo en el escritorio"
+Name: escritorio; Description: "{cm:Escritorio}"
 
 [Files]
 Source: "{#Bin}\{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -77,7 +91,7 @@ Source: "{#Bin}\{#Exe}.config"; DestDir: "{app}"; DestName: "Reproductor.exe.con
 #endif
 
 [Icons]
-Name: "{autoprograms}\{#Nombre}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; Comment: "{#Que}"
+Name: "{autoprograms}\{#Nombre}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; Comment: "{cm:Que}"
 Name: "{autodesktop}\{#Nombre}"; Filename: "{app}\{#Exe}"; WorkingDir: "{app}"; Tasks: escritorio
 
 #if App != "Clipeo"
@@ -96,6 +110,12 @@ Root: HKCU; Subkey: "{#Raiz}\shell\open\command"; ValueType: string; ValueData: 
 #endif
 
 [Code]
+{ Cada texto va en los dos idiomas. Con Windows en español sale el primero; en cualquier otro, el segundo. }
+function L(const Es, En: String): String;
+begin
+  if ActiveLanguage = 'es' then Result := Es else Result := En;
+end;
+
 { Si está abierto el de esa ruta. }
 function Abierto(Ruta: String): Boolean;
 var
@@ -151,7 +171,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if not Cerrar then Result := 'Clipeo sigue abierto. Elegí Salir en su ícono, junto al reloj, y volvé a intentar.';
+  if not Cerrar then Result := L('Clipeo sigue abierto. Elegí Salir en su ícono, junto al reloj, y volvé a intentar.', 'Clipeo is still open. Choose Exit on its icon, next to the clock, and try again.');
 end;
 
 function InitializeUninstall: Boolean;
@@ -160,12 +180,12 @@ var
 begin
   Result := True;
   if LoadStringFromFile(ExpandConstant('{app}\clipeo.ini'), T) and ((Pos('cs2_auto=1', String(T)) > 0) or (Pos('rocket_auto=1', String(T)) > 0)) then
-    Result := SuppressibleMsgBox('Tenés prendidos los clips automáticos.' + #13#10#13#10
-      + 'Conviene abrir Clipeo antes, apagarlos y tocar Aplicar cambios: así saca lo que puso en CS2 y en Rocket League.' + #13#10#13#10
-      + '¿Desinstalar igual?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
+    Result := SuppressibleMsgBox(L('Tenés prendidos los clips automáticos.', 'Automatic clips are on.') + #13#10#13#10
+      + L('Conviene abrir Clipeo antes, apagarlos y tocar Aplicar cambios: así saca lo que puso en CS2 y en Rocket League.', 'It is best to open Clipeo first, turn them off and press Apply changes: that removes what it added to CS2 and Rocket League.') + #13#10#13#10
+      + L('¿Desinstalar igual?', 'Uninstall anyway?'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
   if Result and not Cerrar then
   begin
-    SuppressibleMsgBox('Clipeo sigue abierto. Elegí Salir en su ícono, junto al reloj, y volvé a intentar.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(L('Clipeo sigue abierto. Elegí Salir en su ícono, junto al reloj, y volvé a intentar.', 'Clipeo is still open. Choose Exit on its icon, next to the clock, and try again.'), mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;
@@ -174,7 +194,7 @@ function InitializeUninstall: Boolean;
 begin
   Result := True;
   while Result and Abierto(ExpandConstant('{app}\{#Exe}')) do
-    Result := SuppressibleMsgBox('{#App} está abierto. Cerralo y tocá Reintentar.', mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+    Result := SuppressibleMsgBox(L('{#App} está abierto. Cerralo y tocá Reintentar.', '{#App} is open. Close it and press Retry.'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 #endif
 
@@ -191,7 +211,7 @@ begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Clipeo');
 #endif
   if FileExists(ExpandConstant('{app}\{#Ini}')) and
-    (SuppressibleMsgBox('¿Borrar también {#Ajustes}?' + #13#10#13#10 + 'Tus archivos no se tocan.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+    (SuppressibleMsgBox(L('¿Borrar también {#Ajustes}?', 'Delete {#Settings} too?') + #13#10#13#10 + L('Tus archivos no se tocan.', 'Your files are not touched.'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
   begin
     DeleteFile(ExpandConstant('{app}\{#Ini}'));
 #if App == "Clipeo"

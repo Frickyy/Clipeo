@@ -32,6 +32,7 @@ namespace Clipeo
         public bool RocketClip = false;   // jugadas de Rocket League; apagado porque cambia un ajuste del juego
         public string RocketWanted = "gol,hattrick,extra,epica"; // sin las que pasan a cada rato
         public int RocketBefore = 7, RocketAfter = 3;
+        public string Language = "";      // "" = el de Windows; si no, es | en
         public bool Voice = false;        // clip al decir una frase
         public bool OnlyMe = false;       // solo con la voz de huella.txt
         public string Phrases = "that,eso,clip,clipeo,saca";
@@ -90,6 +91,7 @@ namespace Clipeo
                     case "rocket_jugadas": c.RocketWanted = v; break;
                     case "rocket_antes": c.RocketBefore = Clamp(n, 1, 30); break; // con 0 y 0 no quedaria clip
                     case "rocket_despues": c.RocketAfter = Clamp(n, 0, 30); break;
+                    case "idioma": c.Language = v; break;
                     case "voz": c.Voice = n == 1; break;
                     case "voz_propia": c.OnlyMe = n == 1; break;
                     case "voz_frases": c.Phrases = v; break;
@@ -129,6 +131,7 @@ namespace Clipeo
             l.Add("rocket_jugadas=" + RocketWanted);
             l.Add("rocket_antes=" + RocketBefore);
             l.Add("rocket_despues=" + RocketAfter);
+            l.Add("idioma=" + Language);
             l.Add("voz=" + (Voice ? 1 : 0));
             l.Add("voz_propia=" + (OnlyMe ? 1 : 0));
             l.Add("voz_frases=" + Phrases);
@@ -166,7 +169,7 @@ namespace Clipeo
             string s = "";
             if ((k & Keys.Control) != 0) s += "Ctrl + ";
             if ((k & Keys.Alt) != 0) s += "Alt + ";
-            if ((k & Keys.Shift) != 0) s += "Mayús + ";
+            if ((k & Keys.Shift) != 0) s += L.T("Mayús + ", "Shift + ");
             Keys c = k & Keys.KeyCode;
             if (c >= Keys.D0 && c <= Keys.D9) return s + (char)('0' + (c - Keys.D0));
             return s + c;
