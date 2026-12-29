@@ -1,6 +1,7 @@
 ﻿; La ventana que se ve. Lleva adentro los tres programas (hechos con programa.iss) y corre los que se elijan.
 ; ISCC /DPrincipal=Clipeo /DSetups=carpeta con Clipeo.exe, Vistazo.exe y Cortazo.exe. Se arma con armar.ps1.
 #define Vers(str N) GetVersionNumbersString(Setups + "\" + N + ".exe")
+#define Breve(str V) Copy(V, 1, Len(V) - (Copy(V, Len(V) - 3) == ".0.0" ? 4 : 2))
 #ifdef PRUEBA
   #define Sufijo " (prueba)"
 #else
@@ -11,7 +12,7 @@
 AppId=Clipeo-Vistazo-Cortazo
 AppName={#Principal}{#Sufijo}
 AppVersion={#Vers(Principal)}
-AppVerName={#Principal}{#Sufijo} {#Copy(Vers(Principal), 1, Len(Vers(Principal)) - 4)}
+AppVerName={#Principal}{#Sufijo} {#Breve(Vers(Principal))}
 AppPublisher=Frickyy
 AppPublisherURL=https://github.com/Frickyy/{#Principal}
 VersionInfoVersion={#Vers(Principal)}

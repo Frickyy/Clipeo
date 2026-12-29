@@ -35,7 +35,7 @@
 #endif
 #define Exe App + ".exe"
 #define Largo GetVersionNumbersString(Bin + "\" + Exe)
-#define Version Copy(Largo, 1, Len(Largo) - 4)
+#define Version Copy(Largo, 1, Len(Largo) - (Copy(Largo, Len(Largo) - 3) == ".0.0" ? 4 : 2))
 
 [Setup]
 AppId={#Id}
